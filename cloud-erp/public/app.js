@@ -612,7 +612,7 @@ const docFlowOk = (k) => !simple() || !ADV_DOCS.includes(k) || (ordersOn() && ['
 /* which permission area a menu entry needs (custom roles may not see every area); the gate register also opens with 'gate' */
 const navArea = (h) => h === 'dispatch' ? ['items', 'sales'] : h === 'ewaybills' ? ['sales', 'purchase'] : h === 'jobs' ? 'sales' : /^(receipts|payments|expenses|accounts|journal|staff|statutory|bankrec|assets|tds)$/.test(h) ? 'finance' : h === 'kitchen' ? 'kitchen' : /^(sales\/|pos$|recurring$|channels$|shop$|loyalty$|tables$|table\/|kots$)/.test(h) ? 'sales' : /^(purchase\/|receive$)/.test(h) ? 'purchase'
   : /^gate\/in$/.test(h) ? ['purchase', 'gate'] : /^gate\/out$/.test(h) ? ['items', 'gate'] : h === 'claims' ? ['purchase', 'finance'] : h === 'wa-inbox' ? ['sales', 'khata', 'finance']
-  : /^(items|stock|stockcount|pending|bins|expiry|stock-ageing|serials|production|wave|putaway)$/.test(h) ? 'items' : /^(parties|reminders)$/.test(h) ? 'masters' : /^(khata|vaade)$/.test(h) ? 'khata'
+  : /^(items|stock|stockcount|pending|bins|expiry|stock-ageing|serials|production|wave|putaway)$/.test(h) ? 'items' : /^(parties|reminders|offers)$/.test(h) ? 'masters' : /^(khata|vaade)$/.test(h) ? 'khata'
   : /^(reports\/|tally$|daybook$|gstr$)/.test(h) ? 'reports' : h === 'plan' ? 'settings' : '';
 const seen = (h) => {
   if (h === 'cash') return !ME.view || ME.view.finance !== false || ME.view.reports !== false;
@@ -713,7 +713,7 @@ const NAV = [
   ['Sales', [['pos', 'Quick Bill (POS)'], ['tables', 'Tables (Restaurant)'], ['kitchen', 'Kitchen screen'], ['sales/INV', 'Invoices'], ['shop', 'Online Catalogue'], ['loyalty', 'Loyalty Points'], ['channels', 'Online Orders (Amazon…)'], ['recurring', 'Recurring Bills'], ['jobs', 'Repair / Job Cards'], ['sales/SO', 'Sales Orders'], ['dispatch', 'Dispatch Desk'], ['sales/DN', 'Delivery Notes'], ['sales/QUOTE', 'Quotations'], ['sales/SRET', 'Sales Returns'], ['sales/CNOTE', 'Credit Notes (rate diff)'], ['receipts', 'Receipts']]],
   ['Purchase', [['receive', 'Receive Goods (scan)'], ['purchase/PO', 'Purchase Orders'], ['gate/in', 'Gate Entry (inward)'], ['purchase/GRN', 'Goods Receipts (GRN)'], ['purchase/BILL', 'Purchase Bills'], ['purchase/PRET', 'Purchase Returns'], ['purchase/DNOTE', 'Debit Notes (rate diff)'], ['claims', 'Transit Claims'], ['payments', 'Payments']]],
   ['Inventory', [['items', 'Items'], ['stock', 'Stock & Godowns'], ['stock-ageing', 'Stock Ageing'], ['bins', 'Bins & Racks'], ['expiry', 'Batch & Expiry'], ['serials', 'Serial / IMEI'], ['production', 'Production (BOM)'], ['wave', 'Wave Pick List'], ['stockcount', 'Stock Count'], ['gate/out', 'Gate Pass (outward)'], ['pending', 'Pending Orders']]],
-  ['Contacts', [['parties', 'Customers & Suppliers'], ['khata', 'Khata Book'], ['reminders', 'Collections'], ['vaade', 'Promises'], ['wa-inbox', 'WhatsApp Inbox']]],
+  ['Contacts', [['parties', 'Customers & Suppliers'], ['khata', 'Khata Book'], ['reminders', 'Collections'], ['vaade', 'Promises'], ['offers', 'WhatsApp Offers'], ['wa-inbox', 'WhatsApp Inbox']]],
   ['Accounts', [['staff', 'Staff & Salary'], ['statutory', 'PF / ESI Return'], ['expenses', 'Expenses'], ['bankrec', 'Bank Reconciliation'], ['assets', 'Fixed Assets'], ['tds', 'TDS'], ['accounts', 'Chart of Accounts'], ['journal', 'Journal Voucher'], ['daybook', 'Day Book']]],
   ['Reports', [['reports/pnl', 'Profit & Loss'], ['reports/balance-sheet', 'Balance Sheet'], ['reports/trial-balance', 'Trial Balance'], ['reports/gst', 'GST Summary'], ['gstr', 'GST Returns (GSTR-1, 2B)'], ['ewaybills', 'E-way Bills'], ['reports/ageing', 'Outstanding (Ageing)'], ['reports/register', 'Registers'], ['cash', 'Cash Forecast'], ['tally', 'Tally Export']]],
   ['Settings', [['settings', 'Settings'], ['plan', 'Plan & Billing']]],
@@ -739,7 +739,7 @@ const icon = (k) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fil
 /* Simple mode (the default) keeps the everyday screens in the menu and puts the specialist ones under "More features",
    one tap away and remembered open. Advanced mode, or a menu the owner made for a user, shows its screens as they are. */
 const EXTRA = new Set(['channels', 'recurring', 'sales/CNOTE', 'purchase/DNOTE', 'claims', 'receive', 'stock-ageing', 'bins', 'expiry', 'serials', 'production', 'putaway',
-  'vaade', 'wa-inbox', 'staff', 'statutory', 'bankrec', 'assets', 'tds', 'accounts', 'journal', 'daybook', 'reports/balance-sheet', 'reports/trial-balance', 'reports/register', 'cash', 'tally']);
+  'vaade', 'offers', 'wa-inbox', 'staff', 'statutory', 'bankrec', 'assets', 'tds', 'accounts', 'journal', 'daybook', 'reports/balance-sheet', 'reports/trial-balance', 'reports/register', 'cash', 'tally']);
 /* "What hurts most?": the owner picks up to 3; each brings the screens that fix it to the top of everyone's menu.
    Nothing is removed: every other screen stays where it was. */
 const PAINS = [
@@ -2523,13 +2523,14 @@ route(/^party\/(\d+)$/, async (el, m, q) => {
   el.innerHTML = head(esc(p.name), `<button class="btn" id="edit">Edit</button><button class="btn" id="open">Opening balance</button><button class="btn danger" id="del">Delete</button>`) + `
     <div class="kpis"><div class="kpi"><div class="l">Balance</div><div class="v ${L.closing >= 0 ? 'pos' : 'neg'}">${inr(Math.abs(L.closing))} ${L.closing >= 0 ? 'Dr' : 'Cr'}</div><div class="s">${L.closing >= 0 ? 'They owe you' : 'You owe them'}</div></div>
       <div class="kpi"><div class="l">Contact</div><div class="s">${esc(p.phone)} ${esc(p.email)}<br>${esc(p.gstin)} ${esc(p.state)}</div></div><span id="ptskpi"></span></div>
-    <div id="vaada-box" class="no-print"></div>
+    <div id="vaada-box" class="no-print"></div><div id="offers-box" class="no-print"></div>
     <div class="panel"><form class="row" id="per"><input type="date" name="from" aria-label="From date" value="${L.from}" style="max-width:170px"><input type="date" name="to" aria-label="To date" value="${L.to}" style="max-width:170px"><button class="btn">Show</button><span class="spacer"></span><button type="button" class="btn" data-act="print">Print statement</button></form></div>
     <div class="panel flush">${table([{ h: 'Date', f: (r) => fdate(r.date) }, { h: 'Voucher', f: (r) => r.ref_id && ['INV', 'BILL', 'SRET', 'PRET'].includes(r.ref_type) ? `<a href="#/doc/${r.ref_id}">${esc(r.number)}</a>` : esc(r.number || r.ref_type) },
       { h: 'Particulars', k: 'narration' }, { h: 'Debit', num: 1, f: (r) => r.debit ? inr(r.debit) : '' }, { h: 'Credit', num: 1, f: (r) => r.credit ? inr(r.credit) : '' }, { h: 'Balance', num: 1, f: (r) => inr(r.balance) }],
     [{ date: L.from, narration: 'Opening balance', debit: 0, credit: 0, balance: L.opening }, ...L.rows])}</div>`;
   $('#per').onsubmit = (e) => { e.preventDefault(); go(`party/${p.id}?${new URLSearchParams(new FormData(e.target))}`); };
   if (p.kind !== 'supplier' && (!ME.view || ME.view.khata !== false)) vaadaParty($('#vaada-box'), p.id, '');
+  offersParty($('#offers-box'), p);
   if (p.kind !== 'supplier' && (ME.org.loyalty || {}).on && seen('loyalty')) GET('/api/loyalty/' + p.id).then((x) => {
     if (x.earns && $('#ptskpi')) $('#ptskpi').outerHTML = `<a class="kpi" href="#/loyalty?p=${p.id}"><div class="l">&#11088; Loyalty points</div><div class="v">${x.balance}</div><div class="s">worth ${inr(x.value)}</div></a>`;
   }).catch(() => {});
@@ -2538,6 +2539,80 @@ route(/^party\/(\d+)$/, async (el, m, q) => {
     async (v) => { await POST(`/api/parties/${p.id}/opening`, v); dirty('parties', 'accounts'); render(); });
   $('#del').onclick = async () => { if (confirm('Delete ' + p.name + '?')) { try { await api('DELETE', '/api/parties/' + p.id); dirty('parties'); go('parties'); } catch (e) { toast(e.message, 'err'); } } };
 });
+
+/* ======================================================================= WhatsApp offers
+   The shop's own offers to customers who agreed. Each message goes from the shop's own WhatsApp, one tap each. */
+const offersWho = (p) => p.offers_ok === 1 ? `<span class="badge b-paid">Agreed</span> <span class="muted small">${p.offers_by === 'customer' ? 'on their own link' : 'told the shop'}${p.offers_at ? ', ' + fdate(p.offers_at.slice(0, 10)) : ''}</span>`
+  : p.offers_ok === -1 ? `<span class="badge b-unpaid">Said no</span> <span class="muted small">${p.offers_by === 'customer' ? 'on their own link' : 'told the shop'}</span>` : '<span class="muted">Not asked yet</span>';
+function offersParty(box, p) {
+  if (!box || p.kind === 'supplier' || !ME.can.masters) return;
+  box.innerHTML = `<div class="panel"><div class="row"><h3>Offers on WhatsApp</h3><span>${offersWho(p)}</span></div>
+    <p class="muted small">Send this customer your offers only if they agree. Best: ask them on WhatsApp, and they tap yes or no on their own link.</p>
+    <div class="row">${p.phone ? '<button class="btn got sm" id="of-ask">Ask on WhatsApp</button>' : '<span class="muted small">Add a mobile number to ask.</span>'}
+      ${p.offers_ok !== 1 && !(p.offers_ok === -1 && p.offers_by === 'customer') ? '<button class="btn sm" id="of-yes">They agreed in person</button>' : ''}
+      ${p.offers_ok === 1 ? '<button class="btn sm" id="of-no">Stop offers</button>' : ''}</div></div>`;
+  const set = async (ok) => { try { await api('PUT', `/api/parties/${p.id}/offers`, { ok }); dirty('parties'); render(); } catch (e) { toast(e.message, 'err'); } };
+  if ($('#of-yes', box)) $('#of-yes', box).onclick = () => { if (confirm(`Note that ${p.name} told you they want your offers on WhatsApp?`)) set(true); };
+  if ($('#of-no', box)) $('#of-no', box).onclick = () => set(false);
+  if ($('#of-ask', box)) $('#of-ask', box).onclick = () => sendDialog({ title: `Ask ${p.name} about offers`, lang: p.lang, load: () => POST(`/api/parties/${p.id}/offers/ask`, {}) });
+}
+route(/^offers$/, async (el) => {
+  const d = await GET('/api/offers');
+  el.innerHTML = head('WhatsApp offers', '<button class="btn got" id="of-new">New offer</button>') + `
+    <div class="kpis"><div class="kpi"><div class="l">Agreed to offers</div><div class="v pos">${d.agreed}</div><div class="s">only these customers get them</div></div>
+      <div class="kpi"><div class="l">Not asked yet</div><div class="v">${d.not_asked}</div><div class="s">ask them from their page</div></div>
+      <div class="kpi"><div class="l">Said no</div><div class="v">${d.said_no}</div><div class="s">never sent offers</div></div></div>
+    <div class="panel"><p class="muted" style="margin:0">Offers go only to customers who said yes, at most one a week each, from your own WhatsApp. Each message has a link that lets the customer stop them. Open a customer and tap <b>Ask on WhatsApp</b> to get their yes.</p></div>
+    <div class="panel flush">${table([{ h: 'Offer', f: (r) => `<b>${esc(r.title)}</b><div class="muted small">${esc(r.body.slice(0, 90))}${r.body.length > 90 ? '…' : ''}</div>` },
+      { h: 'Code', f: (r) => esc(r.code || ''), cls: 'hide-sm' }, { h: 'Till', f: (r) => r.valid_till ? fdate(r.valid_till) : '', cls: 'hide-sm' },
+      { h: 'Sent', num: 1, f: (r) => r.sent }, { h: '', f: (r) => `<a class="btn sm got" href="#/offers/${r.id}">Send</a>` }], d.rows, { empty: 'No offers yet. Make your first one: a festival sale, a combo, or a discount code.' })}</div>`;
+  $('#of-new').onclick = () => modal('New offer', [
+    { k: 'title', label: 'Offer title', required: true, placeholder: 'e.g. Diwali sale: 10% off on all sweets', wide: true },
+    { k: 'body', label: 'Message', type: 'textarea', required: true, placeholder: 'What is on offer, and anything they should know', wide: true },
+    { k: 'code', label: 'Code (optional)', placeholder: 'e.g. DIWALI10' }, { k: 'valid_till', label: 'Last day (optional)', type: 'date' }],
+    async (v) => { const r = await POST('/api/offers', v); go('offers/' + r.id); });
+});
+route(/^offers\/(\d+)$/, async (el, m) => {
+  const d = await GET(`/api/offers/${m[1]}/queue`);
+  const ready = d.rows.filter((r) => r.whatsapp_url), waiting = d.rows.filter((r) => !r.whatsapp_url);
+  el.innerHTML = head(esc(d.offer.title), '<a class="btn" href="#/offers">All offers</a>') + `
+    <div class="panel"><div class="wa-prev"><div class="wa-bubble">${ready[0] ? waFormat(ready[0].text) : `<b>${esc(d.offer.title)}</b><br>${esc(d.offer.body)}`}</div></div></div>
+    <div class="kpis"><div class="kpi"><div class="l">Sent</div><div class="v pos" id="of-sent">${d.sent}</div></div><div class="kpi"><div class="l">To send</div><div class="v">${ready.length}</div></div>
+      <div class="kpi"><div class="l">Wait (got an offer this week)</div><div class="v">${waiting.length}</div></div></div>
+    <div class="panel flush">${table([{ h: 'Customer', f: (r) => `<a href="#/party/${r.party_id}">${esc(r.name)}</a><div class="muted small">${esc(r.phone)}</div>` },
+      { h: '', f: (r) => `<a class="btn sm got" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener" data-sent="${r.party_id}">Send on WhatsApp</a>` }], ready,
+      { empty: d.sent ? 'Sent to everyone who agreed. 🎉' : 'No customer has agreed to offers yet. Open a customer and tap Ask on WhatsApp.' })}</div>
+    ${waiting.length ? `<details class="panel"><summary>Waiting (${waiting.length}): they got an offer in the last 7 days</summary>${table([{ h: 'Customer', f: (r) => esc(r.name) }, { h: 'From', f: (r) => fdate(r.wait_till) }], waiting)}</details>` : ''}`;
+  $$('[data-sent]', el).forEach((a) => a.addEventListener('click', () => {
+    POST(`/api/offers/${m[1]}/sent`, { party_id: +a.dataset.sent }).then(() => {
+      a.outerHTML = '<span class="badge b-paid">Sent ✓</span>'; const s = $('#of-sent'); if (s) s.textContent = String(+s.textContent + 1);
+    }).catch((e) => toast(e.message, 'err'));
+  }));
+});
+
+/* The customer's own offers switch (/o/<token>): no login, one tap. */
+async function publicOffers(token) {
+  const app = $('#app');
+  pubLang();
+  const load = async () => {
+    const res = await fetch('/api/public/offers/' + token);
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { app.innerHTML = `<div class="boot"><h2>${pt('badLink')}</h2><p class="muted">${esc(d.error || '')}</p></div>`; return; }
+    app.innerHTML = `<main class="page pub"><div class="panel"><div class="muted">${pt('ofFrom')}</div><h1>${esc(d.shop.name)}</h1></div>
+      <div class="panel">${offersPubBox(d.shop.name, d.offers_ok)}</div><p class="muted">${pt('ofFoot', esc(d.shop.name))}</p></main>`;
+    wireOffersPub(app, `/api/public/offers/${token}`, load);
+  };
+  try { await load(); } catch (e) { app.innerHTML = `<div class="boot"><h2>${pt('offline')}</h2></div>`; }
+}
+const offersPubBox = (shop, ok) => ok === 1
+  ? `<p><b>${pt('ofOn', esc(shop))}</b></p><button class="btn" data-of="0">${pt('ofStop')}</button>`
+  : `<p><b>${pt('ofAsk', esc(shop))}</b></p><p class="muted small">${pt('ofHow')}</p><div class="row"><button class="btn got" data-of="1">${pt('ofYes')}</button><button class="btn" data-of="0">${ok === -1 ? pt('ofStillNo') : pt('ofNo')}</button></div>`;
+function wireOffersPub(root, path, reload) {
+  $$('[data-of]', root).forEach((b) => b.onclick = async () => {
+    const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'SmartTrader' }, body: JSON.stringify({ ok: b.dataset.of === '1' }) });
+    if (!r.ok) alert((await r.json().catch(() => ({}))).error || pt('notSaved')); else reload();
+  });
+}
 
 /* ======================================================================= items & stock */
 /* the price a person sees for an item: with GST for an MRP item, else before GST (as on the bill) */
@@ -3770,7 +3845,10 @@ route(/^khata\/(\d+)$/, async (el, m, q) => {
 /* ======================================================================= the customer's pages: their language
    The shop picks it when sending; the link carries it (?l=en / ?l=hi, no mark = Hinglish). */
 const PT = {
-  en: { pay: (a) => `Pay ${a} by UPI`, dl: 'Download PDF', making: 'Making PDF…', balDue: (a, by) => `Balance due <b>${a}</b>${by ? ` by ${by}` : ''}.`,
+  en: { ofFrom: 'Offers from', ofAsk: (n) => `Get offers and discounts from ${n} on WhatsApp?`, ofHow: 'At most one a week. You can stop them any time on this page.',
+    ofYes: 'Yes, send me offers', ofNo: 'No, thanks', ofStillNo: 'Keep them off', ofOn: (n) => `You get offers from ${n} on WhatsApp.`, ofStop: 'Stop offers',
+    ofFoot: (n) => `Only ${n} sees your choice. Bills and khata messages still come.`,
+    pay: (a) => `Pay ${a} by UPI`, dl: 'Download PDF', making: 'Making PDF…', balDue: (a, by) => `Balance due <b>${a}</b>${by ? ` by ${by}` : ''}.`,
     sharedBy: (n) => `Shared by ${esc(n)} using SmartTrader ERP.`, badLink: 'Link not valid', offline: 'You are offline', offDoc: 'Connect to the internet to see this document.',
     howPay: 'How to pay', cashOrUpi: (n) => `Pay ${esc(n)} in cash or ask for their UPI ID.`, opens: 'Opens Google Pay, PhonePe, Paytm or any UPI app.', copy: 'Copy', copied: 'UPI ID copied',
     callShop: 'Call shop', waShop: 'WhatsApp shop', waShopText: (n, a) => `Hello, I want to pay ${a} to ${n}.`, scanOther: 'Paying from another phone? Scan this',
@@ -3792,7 +3870,10 @@ const PT = {
     vLastK: (a) => `Last instalment ${a} (the remainder is added to it)`, vPlanGo: 'Confirm instalments', vTooMany: 'Too many tries today. Please try again tomorrow.', vFail: 'Not saved. Please try again.',
     vDone: '✅ <b>Promise confirmed!</b>', vByAmt: (d, a) => `<b>${a}</b> by ${d}`, vTell: 'Tell the shop on WhatsApp', vAuto: 'When you pay, this promise is marked done by itself.', vOk: 'OK',
     plans: { '2f': '2 instalments · every 15 days', '4w': '4 instalments · every week', '3m': '3 instalments · every month', '6w': '6 instalments · every week', '6m': '6 instalments · every month' } },
-  hi: { pay: (a) => `${a} UPI से भुगतान करें`, dl: 'PDF डाउनलोड करें', making: 'PDF बन रही है…', balDue: (a, by) => `बकाया <b>${a}</b>${by ? `, ${by} तक` : ''}।`,
+  hi: { ofFrom: 'ऑफ़र भेजने वाले', ofAsk: (n) => `क्या आप ${n} के ऑफ़र और छूट WhatsApp पर पाना चाहेंगे?`, ofHow: 'हफ़्ते में ज़्यादा से ज़्यादा एक। इसी पेज पर कभी भी बंद कर सकते हैं।',
+    ofYes: 'हाँ, ऑफ़र भेजें', ofNo: 'नहीं, धन्यवाद', ofStillNo: 'बंद ही रखें', ofOn: (n) => `आपको ${n} के ऑफ़र WhatsApp पर मिलते हैं।`, ofStop: 'ऑफ़र बंद करें',
+    ofFoot: (n) => `आपकी पसंद सिर्फ़ ${n} देखते हैं। बिल और खाते के मैसेज आते रहेंगे।`,
+    pay: (a) => `${a} UPI से भुगतान करें`, dl: 'PDF डाउनलोड करें', making: 'PDF बन रही है…', balDue: (a, by) => `बकाया <b>${a}</b>${by ? `, ${by} तक` : ''}।`,
     sharedBy: (n) => `${esc(n)} ने SmartTrader ERP से भेजा।`, badLink: 'लिंक मान्य नहीं है', offline: 'आप ऑफ़लाइन हैं', offDoc: 'यह दस्तावेज़ देखने के लिए इंटरनेट चालू करें।',
     howPay: 'भुगतान कैसे करें', cashOrUpi: (n) => `${esc(n)} को नकद दें या उनका UPI ID माँगें।`, opens: 'Google Pay, PhonePe, Paytm या कोई भी UPI ऐप खुलेगा।', copy: 'कॉपी', copied: 'UPI ID कॉपी हो गया',
     callShop: 'दुकान को कॉल करें', waShop: 'दुकान को WhatsApp करें', waShopText: (n, a) => `नमस्ते, मुझे ${n} को ${a} का भुगतान करना है।`, scanOther: 'दूसरे फ़ोन से भुगतान? इसे स्कैन करें',
@@ -3910,7 +3991,9 @@ async function publicKhata(token) {
             : `<span class="muted">${pt('isOk')}</span> <button class="btn sm got" data-ok="${r.id}">${pt('yes')}</button> <button class="btn sm danger" data-no="${r.id}">${pt('no')}</button>`}</div></div>
         <div class="kl-r"><div class="${r.kind === 'gave' ? 'neg' : 'pos'} ka">${pt(r.kind === 'gave' ? 'udhaar' : 'paidK')}${inr(r.amount)}</div><div class="muted">${pt('bal')} ${inr(r.balance)}</div></div></div>`).join('')
         : `<div class="empty">${pt('noEntries')}</div>`}</div>
+      <div class="panel" id="kh-offers">${offersPubBox(d.shop.name, d.offers_ok)}</div>
       <p class="muted">${pt('khFoot')}</p>${madeWith(d.shop && d.shop.ref)}</main>`;
+    wireOffersPub($('#kh-offers'), `/api/public/khata/${token}/offers`, load);
     const ack = async (id, a, note = '') => {
       const r = await fetch(`/api/public/khata/${token}/ack`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'SmartTrader' }, body: JSON.stringify({ entry_id: +id, ack: a, note }) });
       if (!r.ok) alert((await r.json().catch(() => ({}))).error || pt('notSaved')); else load();
@@ -8832,6 +8915,8 @@ async function boot() {
   if (pi) return publicDoc(pi[1]);
   const pc = location.pathname.match(/^\/c\/([0-9a-f]{24})\/?$/);
   if (pc) return publicConfirm(pc[1]);
+  const po = location.pathname.match(/^\/o\/([0-9a-f]{24})\/?$/);       // the customer's own offers switch
+  if (po) return publicOffers(po[1]);
   const ps = location.pathname.match(/^\/s\/([0-9a-f]{24})\/?$/);       // the online catalogue
   if (ps) return publicShop(ps[1]);
   const pt = location.pathname.match(/^\/t\/([0-9a-f]{24})\/?$/);       // a restaurant table's QR: menu and ordering

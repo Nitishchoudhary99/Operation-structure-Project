@@ -2342,7 +2342,7 @@ router.add('GET', '/api/khata/:party/reminder', async (c) => {
 async function khataByToken(c) {
   const t = String(c.params.token || '');
   if (!/^[0-9a-f]{24}$/.test(t)) throw notFound('This khata link is not valid.');
-  const p = await c.db.prepare(`SELECT p.id, p.name, p.org_id, o.name AS org_name, o.phone AS org_phone, o.upi_id, o.address AS org_address,
+  const p = await c.db.prepare(`SELECT p.id, p.name, p.org_id, p.offers_ok, o.name AS org_name, o.phone AS org_phone, o.upi_id, o.address AS org_address,
         o.vaada, o.plan, o.plan_until, o.ref_code FROM parties p JOIN orgs o ON o.id = p.org_id WHERE p.khata_token = ?`).bind(t).first();
   if (!p) throw notFound('This khata link is not valid.');
   return p;
@@ -2355,7 +2355,7 @@ router.add('GET', '/api/public/khata/:token', async (c) => {
   let bal = 0;
   const rows = results.map((r) => ({ ...r, amount: R(r.amount), balance: R(bal += r.kind === 'gave' ? r.amount : -r.amount) })).reverse();
   const vaada = await publicVaada(c, khataOrg(p), p.id, 'khata');
-  return json({ shop: { name: p.org_name, phone: p.org_phone, upi_id: p.upi_id, address: p.org_address, ref: p.ref_code || '' }, customer: p.name, balance: R(bal), rows, vaada });
+  return json({ shop: { name: p.org_name, phone: p.org_phone, upi_id: p.upi_id, address: p.org_address, ref: p.ref_code || '' }, customer: p.name, balance: R(bal), rows, vaada, offers_ok: p.offers_ok || 0 });
 }, { public: true });
 router.add('POST', '/api/public/khata/:token/ack', async (c) => {
   await rateLimit(c.env, 'kack:' + (clientIp(c)), 60, 600);
@@ -2491,6 +2491,124 @@ function shopWhatsapp(org, r, who, lang = 'hl') {
   }[lang === 'hi' ? 'hi' : 'en'];
   return `https://wa.me/${phone.length === 10 ? '91' + phone : phone}?text=${encodeURIComponent(text)}`;
 }
+/* ---------- WhatsApp offers ----------
+   The shop's own offers (a sale, a coupon) to customers who agreed to get them. A customer says yes or no on their own
+   link (/o/<token>, or their khata page): offers_by 'customer'. The shop may note a yes given at the counter (offers_by
+   'shop'), but never over a customer's own no. Messages go from the shop's own WhatsApp, one tap each; one offer a week per
+   customer at most, and every message carries the link that stops them. */
+const OFFER_GAP_DAYS = 7;
+async function offersToken(db, partyId) {
+  const t = randomHex(12);
+  await db.prepare(`UPDATE parties SET offers_token = ? WHERE id = ? AND (offers_token IS NULL OR offers_token = '')`).bind(t, partyId).run();
+  return (await db.prepare(`SELECT offers_token FROM parties WHERE id = ?`).bind(partyId).first()).offers_token;
+}
+function offerText(org, offer, name, link, lang) {
+  const hi = lang === 'hi', till = offer.valid_till ? fd(offer.valid_till) : '';
+  const head = `*${org}*\n${hi ? `प्रिय ${name},` : `Dear ${name},`}\n\n🎉 *${offer.title}*\n${offer.body}`;
+  const code = offer.code ? `\n\n${hi ? 'कोड' : 'Code'}: *${offer.code}*` : '';
+  const valid = till ? `\n${hi ? `${till} तक` : `Valid till ${till}`}` : '';
+  const stop = `\n\n${hi ? `${org} के ऑफ़र बंद करने के लिए` : `To stop offers from ${org}`}: ${link}`;
+  return head + code + valid + stop;
+}
+const offerRow = async (c, id) => {
+  const o = await c.db.prepare(`SELECT * FROM offers WHERE id = ? AND org_id = ?`).bind(id, c.org.id).first();
+  if (!o) throw notFound('Offer not found.');
+  return o;
+};
+router.add('GET', '/api/offers', async (c) => {
+  requireCan(c.user, 'masters');
+  const { results } = await c.db.prepare(`SELECT o.*, (SELECT COUNT(*) FROM offer_sends s WHERE s.offer_id = o.id) AS sent FROM offers o
+      WHERE o.org_id = ? ORDER BY o.id DESC LIMIT 50`).bind(c.org.id).all();
+  const n = await c.db.prepare(`SELECT COALESCE(SUM(CASE WHEN offers_ok = 1 THEN 1 ELSE 0 END), 0) AS agreed, COALESCE(SUM(CASE WHEN offers_ok = -1 THEN 1 ELSE 0 END), 0) AS said_no,
+      COALESCE(SUM(CASE WHEN offers_ok = 0 AND phone != '' THEN 1 ELSE 0 END), 0) AS not_asked FROM parties WHERE org_id = ? AND kind != 'supplier'`).bind(c.org.id).first();
+  return json({ rows: results, agreed: n.agreed, said_no: n.said_no, not_asked: n.not_asked, gap_days: OFFER_GAP_DAYS });
+});
+router.add('POST', '/api/offers', async (c) => {
+  requireCan(c.user, 'masters');
+  const b = c.body;
+  const f = { title: reqStr(b.title, 'Offer title', 80), body: reqStr(b.body, 'Message', 500), code: str(b.code, 30), valid_till: b.valid_till ? date(b.valid_till, 'Last day') : '' };
+  if (f.valid_till && f.valid_till < today()) throw bad('The last day of the offer has already passed.');
+  const r = await c.db.prepare(`INSERT INTO offers (org_id, title, body, code, valid_till, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+    .bind(c.org.id, f.title, f.body, f.code, f.valid_till, nowIso(), c.user.id).run();
+  return json({ id: r.meta.last_row_id, ...f }, 201);
+});
+/* who gets this offer: customers who agreed, with a mobile, not sent this offer; those sent any offer in the last week wait */
+router.add('GET', '/api/offers/:id/queue', async (c) => {
+  requireCan(c.user, 'masters');
+  const off = await offerRow(c, +c.params.id), since = addDays(today(), -OFFER_GAP_DAYS + 1);
+  const { results } = await c.db.prepare(`SELECT p.id, p.name, p.phone, p.lang, p.offer_sent_at, p.offers_token FROM parties p
+      WHERE p.org_id = ? AND p.offers_ok = 1 AND p.phone != '' AND p.kind != 'supplier'
+        AND NOT EXISTS (SELECT 1 FROM offer_sends s WHERE s.offer_id = ? AND s.party_id = p.id) ORDER BY p.name LIMIT 500`).bind(c.org.id, off.id).all();
+  const sent = (await c.db.prepare(`SELECT COUNT(*) AS n FROM offer_sends WHERE offer_id = ?`).bind(off.id).first()).n;
+  const rows = [];
+  for (const p of results) {
+    const last = (p.offer_sent_at || '').slice(0, 10);
+    if (last && last >= since) { rows.push({ party_id: p.id, name: p.name, phone: p.phone, wait_till: addDays(last, OFFER_GAP_DAYS) }); continue; }
+    const tok = p.offers_token || await offersToken(c.db, p.id);
+    const lang = cleanLang(p.lang || c.org.msg_lang);
+    rows.push({ party_id: p.id, name: p.name, phone: p.phone, lang, ...sendLinks(p.phone, offerText(c.org.name, off, p.name, `${c.url.origin}/o/${tok}`, lang)) });
+  }
+  return json({ offer: off, sent, rows });
+});
+router.add('POST', '/api/offers/:id/sent', async (c) => {
+  requireCan(c.user, 'masters');
+  const off = await offerRow(c, +c.params.id), pid = int(c.body.party_id, 'Customer', { min: 1 });
+  const p = await c.db.prepare(`SELECT id FROM parties WHERE id = ? AND org_id = ? AND offers_ok = 1`).bind(pid, c.org.id).first();
+  if (!p) throw bad('This customer has not agreed to get offers.');
+  const at = nowIso();
+  await c.db.batch([c.db.prepare(`INSERT OR IGNORE INTO offer_sends (offer_id, party_id, sent_at) VALUES (?, ?, ?)`).bind(off.id, pid, at),
+    c.db.prepare(`UPDATE parties SET offer_sent_at = ? WHERE id = ?`).bind(at, pid)]);
+  return json({ ok: true });
+});
+/* the shop notes the customer's answer given in person; a customer's own "no" stands until they change it themselves */
+router.add('PUT', '/api/parties/:id/offers', async (c) => {
+  requireCan(c.user, 'masters');
+  const p = await c.db.prepare(`SELECT id, offers_ok, offers_by FROM parties WHERE id = ? AND org_id = ?`).bind(+c.params.id, c.org.id).first();
+  if (!p) throw notFound('Contact not found.');
+  const ok = c.body.ok === true;
+  if (ok && p.offers_ok === -1 && p.offers_by === 'customer') throw bad('This customer said no to offers on their own link. Only they can turn offers back on, from the same link.');
+  await c.db.prepare(`UPDATE parties SET offers_ok = ?, offers_at = ?, offers_by = 'shop' WHERE id = ?`).bind(ok ? 1 : -1, nowIso(), p.id).run();
+  if (ok) await offersToken(c.db, p.id);
+  return json({ offers_ok: ok ? 1 : -1, offers_by: 'shop' });
+});
+/* ask the customer on WhatsApp: the message carries their own yes/no link, so the answer is theirs */
+router.add('POST', '/api/parties/:id/offers/ask', async (c) => {
+  requireCan(c.user, 'masters');
+  const p = await c.db.prepare(`SELECT id, name, phone, lang, offers_token FROM parties WHERE id = ? AND org_id = ?`).bind(+c.params.id, c.org.id).first();
+  if (!p) throw notFound('Contact not found.');
+  const link = `${c.url.origin}/o/${p.offers_token || await offersToken(c.db, p.id)}`, lang = cleanLang(p.lang || c.org.msg_lang), o = c.org.name;
+  const text = lang === 'hi' ? `*${o}*\nप्रिय ${p.name},\n\nक्या आप ${o} के ऑफ़र और छूट WhatsApp पर पाना चाहेंगे? हफ़्ते में ज़्यादा से ज़्यादा एक। हाँ या ना, यहाँ एक टैप में बताइए:\n${link}`
+    : `*${o}*\nDear ${p.name},\n\nWould you like to get offers and discounts from ${o} on WhatsApp? At most one a week. Tap yes or no here:\n${link}`;
+  return json({ lang, ...sendLinks(p.phone, text) });
+});
+/* the customer's own choice: /o/<token> (and the same switch on their khata page) */
+async function offersByToken(c, col) {
+  const t = String(c.params.token || '');
+  if (!/^[0-9a-f]{24}$/.test(t)) throw notFound('This link is not valid.');
+  const p = await c.db.prepare(`SELECT p.id, p.name, p.offers_ok, o.name AS org_name, o.phone AS org_phone FROM parties p JOIN orgs o ON o.id = p.org_id
+      WHERE p.${col} = ?`).bind(t).first();
+  if (!p) throw notFound('This link is not valid.');
+  return p;
+}
+const setOffersByCustomer = async (c, p) => {
+  const ok = c.body.ok === true;
+  await c.db.prepare(`UPDATE parties SET offers_ok = ?, offers_at = ?, offers_by = 'customer' WHERE id = ?`).bind(ok ? 1 : -1, nowIso(), p.id).run();
+  if (ok) await offersToken(c.db, p.id);
+  return json({ offers_ok: ok ? 1 : -1 });
+};
+router.add('GET', '/api/public/offers/:token', async (c) => {
+  await rateLimit(c.env, 'oview:' + clientIp(c), 120, 600);
+  const p = await offersByToken(c, 'offers_token');
+  return json({ shop: { name: p.org_name, phone: p.org_phone }, customer: p.name, offers_ok: p.offers_ok });
+}, { public: true });
+router.add('POST', '/api/public/offers/:token', async (c) => {
+  await rateLimit(c.env, 'oset:' + clientIp(c), 30, 600);
+  return setOffersByCustomer(c, await offersByToken(c, 'offers_token'));
+}, { public: true });
+router.add('POST', '/api/public/khata/:token/offers', async (c) => {
+  await rateLimit(c.env, 'oset:' + clientIp(c), 30, 600);
+  return setOffersByCustomer(c, await offersByToken(c, 'khata_token'));
+}, { public: true });
 router.add('POST', '/api/public/khata/:token/vaada', async (c) => {
   await limitHi(c, 'vpost:' + clientIp(c), 10, 600);
   const p = await khataByToken(c);
@@ -2965,6 +3083,9 @@ async function sharePage(request, env, kind, token) {
     }
   } else if (kind === 'kd') {
     title = 'Kitchen screen'; desc = 'KOTs for the kitchen.';
+  } else if (kind === 'o') {
+    const p = await env.DB.prepare(`SELECT o.name AS org FROM parties p JOIN orgs o ON o.id = p.org_id WHERE p.offers_token = ?`).bind(token).first();
+    if (p) { title = `Offers from ${p.org}`; desc = lang === 'hi' ? 'ऑफ़र पाएँ या बंद करें, एक टैप में।' : 'Get or stop offers on WhatsApp in one tap.'; }
   } else if (kind === 't') {
     const t = await env.DB.prepare(`SELECT t.name, o.name AS org FROM dine_tables t JOIN orgs o ON o.id = t.org_id WHERE t.qr_token = ?`).bind(token).first();
     if (t) { title = `${t.org}: menu, table ${t.name}`; desc = 'Menu dekhiye, order bhejiye, aur staff ko bulaiye. Scan to order.'; }
@@ -3006,7 +3127,7 @@ async function respond(request, env, url) {
     return new Response(JSON.stringify(fps.length ? [{ relation: ['delegate_permission/common.handle_all_urls'], target: { namespace: 'android_app', package_name: pkg, sha256_cert_fingerprints: fps } }] : []),
       { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' } });
   }
-  const share = url.pathname.match(/^\/(k|i|c|s|t|kd)\/([0-9a-f]{24})\/?$/);
+  const share = url.pathname.match(/^\/(k|i|c|s|t|kd|o)\/([0-9a-f]{24})\/?$/);
   if (share && env.ASSETS) return sharePage(request, env, share[1], share[2]).catch(() => env.ASSETS.fetch(new Request(url.origin + '/', request)));
   if (!url.pathname.startsWith('/api/')) {
     return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });

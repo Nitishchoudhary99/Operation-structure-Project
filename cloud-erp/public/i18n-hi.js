@@ -2,6 +2,15 @@
    screen is drawn; names, numbers, amounts and whatever people type stay exactly as they are. Words a shopkeeper already
    says in English (GST, HSN, UPI, POS, GSTIN, Excel, WhatsApp) stay in English. Add a line to translate one more label. */
 export const HI = {
+  // WhatsApp offers 2026-11
+  'WhatsApp Offers': 'WhatsApp ऑफ़र', 'WhatsApp offers': 'WhatsApp ऑफ़र', 'New offer': 'नया ऑफ़र', 'Offer title': 'ऑफ़र का नाम', 'Message': 'मैसेज',
+  'Code (optional)': 'कोड (ज़रूरी नहीं)', 'Last day (optional)': 'आख़िरी दिन (ज़रूरी नहीं)', 'Agreed to offers': 'ऑफ़र के लिए हाँ कहा',
+  'only these customers get them': 'सिर्फ़ इन्हें ऑफ़र जाते हैं', 'Not asked yet': 'अभी पूछा नहीं', 'ask them from their page': 'ग्राहक के पेज से पूछें',
+  'Said no': 'मना किया', 'never sent offers': 'इन्हें ऑफ़र कभी नहीं जाते', 'Offers on WhatsApp': 'WhatsApp पर ऑफ़र', 'Ask on WhatsApp': 'WhatsApp पर पूछें',
+  'They agreed in person': 'ग्राहक ने सामने हाँ कहा', 'Stop offers': 'ऑफ़र बंद करें', 'Agreed': 'हाँ कहा', 'All offers': 'सभी ऑफ़र', 'Sent': 'भेजे गए',
+  'To send': 'भेजने हैं', 'Wait (got an offer this week)': 'रुकें (इस हफ़्ते ऑफ़र मिल चुका)', 'Send on WhatsApp': 'WhatsApp पर भेजें', 'Offer': 'ऑफ़र', 'Till': 'तक',
+  'Send this customer your offers only if they agree. Best: ask them on WhatsApp, and they tap yes or no on their own link.': 'ग्राहक को ऑफ़र तभी भेजें जब वे हाँ कहें। सबसे अच्छा: WhatsApp पर पूछें, ग्राहक अपने लिंक पर हाँ या ना दबाएँ।',
+  'No offers yet. Make your first one: a festival sale, a combo, or a discount code.': 'अभी कोई ऑफ़र नहीं। पहला बनाइए: त्योहार की सेल, कॉम्बो, या छूट का कोड।',
   'E-mails from SmartTrader': 'SmartTrader से ई-मेल', 'Send me offers and tips by e-mail': 'मुझे ऑफ़र और सुझाव ई-मेल पर भेजें',
   'Price offers, new features and tips for your shop. Bills, passwords and payment e-mails always come.': 'दाम पर ऑफ़र, नई सुविधाएँ और दुकान के लिए सुझाव। बिल, पासवर्ड और पेमेंट के ई-मेल हमेशा आते रहेंगे।',
   'Send me offers and tips by e-mail (you can stop any time)': 'मुझे ऑफ़र और सुझाव ई-मेल पर भेजें (कभी भी बंद कर सकते हैं)',

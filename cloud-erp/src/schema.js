@@ -3,7 +3,7 @@
    Every business table carries org_id: one database serves many businesses (multi-tenant).
    migrate() runs on the first request after each deploy, so no manual migration step is needed. */
 
-export const SCHEMA_VERSION = 59;
+export const SCHEMA_VERSION = 60;
 
 // document types whose monthly totals doc_month keeps (sales and purchase money documents)
 const MONTH_TYPES = `('INV','SRET','CNOTE','BILL','PRET','DNOTE')`;
@@ -848,6 +848,21 @@ export const MIGRATIONS = {
     `ALTER TABLE users ADD COLUMN mkt_ok INTEGER NOT NULL DEFAULT 0`,
     `ALTER TABLE users ADD COLUMN mail_token TEXT`,
     `ALTER TABLE users ADD COLUMN mail_off INTEGER NOT NULL DEFAULT 0`,
+  ],
+  /* WhatsApp offers (src/worker.js "WhatsApp offers"): the shop's own offers to customers who agreed. offers_ok: 1 agreed,
+     -1 said no, 0 not asked; offers_by: 'customer' (on their own link) or 'shop' (a yes given in person); offers_token:
+     the customer's private yes/no link (/o/<token>); offer_sent_at: the last offer sent, for the one-a-week rule */
+  60: [
+    `ALTER TABLE parties ADD COLUMN offers_ok INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE parties ADD COLUMN offers_at TEXT`,
+    `ALTER TABLE parties ADD COLUMN offers_by TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE parties ADD COLUMN offers_token TEXT`,
+    `ALTER TABLE parties ADD COLUMN offer_sent_at TEXT`,
+    `CREATE UNIQUE INDEX IF NOT EXISTS ux_parties_offers_token ON parties (offers_token) WHERE offers_token IS NOT NULL`,
+    `CREATE TABLE IF NOT EXISTS offers (id INTEGER PRIMARY KEY, org_id INTEGER NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL,
+       code TEXT NOT NULL DEFAULT '', valid_till TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, created_by INTEGER)`,
+    `CREATE INDEX IF NOT EXISTS ix_offers_org ON offers (org_id, id)`,
+    `CREATE TABLE IF NOT EXISTS offer_sends (offer_id INTEGER NOT NULL, party_id INTEGER NOT NULL, sent_at TEXT NOT NULL, PRIMARY KEY (offer_id, party_id))`,
   ],
 };
 
