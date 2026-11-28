@@ -2667,7 +2667,7 @@ if (process.env.ERP_AI_MOCK) {
 
   // STOP: no automatic reminders for this customer; START turns them on again; a reminder inside the 24 hours is free text
   r = await say(1, 'STOP');
-  check('STOP: automatic reminders from this shop are stopped', /Automatic reminders from .* are stopped/.test(r.text), r.text);
+  check('STOP: automatic reminders and offers from this shop are stopped', /Automatic reminders and offers from .* are stopped/.test(r.text), r.text);
   await V('PUT', '/api/settings/auto-wa', { on: true });
   let b4 = sent.length, run = await V('POST', '/api/settings/auto-wa/run');
   let out = sent.slice(b4);

@@ -21,7 +21,7 @@ import { importOrders, stockFile, readSettlement, postSettlement, listSettlement
 import { checkStatement, clearLines, unclearLine, brs } from './bankrec.js';
 import { listAssets, addAsset, previewDep, bookDep, undoDep, disposeAsset } from './assets.js';
 import { tdsReport, payChallan } from './tds.js';
-import { waConfigured, runAutoReminders, remindOrg } from './autowa.js';
+import { waConfigured, runAutoReminders, remindOrg, runAutoOffers, offerAudience, offerText, offersToken, AUDIENCES } from './autowa.js';
 import { listHooks, addHook, deleteHook, receiveHook } from './hooks.js';
 import { receivePending, matchBill, learnCode, autoBins, writeOff, cancelWriteOff, writeOffOut } from './receive.js';
 import { listClaims, claimDetail, saveClaim, claimReceipt, closeClaim, cancelClaimEntry } from './claims.js';
@@ -2496,20 +2496,6 @@ function shopWhatsapp(org, r, who, lang = 'hl') {
    link (/o/<token>, or their khata page): offers_by 'customer'. The shop may note a yes given at the counter (offers_by
    'shop'), but never over a customer's own no. Messages go from the shop's own WhatsApp, one tap each; one offer a week per
    customer at most, and every message carries the link that stops them. */
-const OFFER_GAP_DAYS = 7;
-async function offersToken(db, partyId) {
-  const t = randomHex(12);
-  await db.prepare(`UPDATE parties SET offers_token = ? WHERE id = ? AND (offers_token IS NULL OR offers_token = '')`).bind(t, partyId).run();
-  return (await db.prepare(`SELECT offers_token FROM parties WHERE id = ?`).bind(partyId).first()).offers_token;
-}
-function offerText(org, offer, name, link, lang) {
-  const hi = lang === 'hi', till = offer.valid_till ? fd(offer.valid_till) : '';
-  const head = `*${org}*\n${hi ? `प्रिय ${name},` : `Dear ${name},`}\n\n🎉 *${offer.title}*\n${offer.body}`;
-  const code = offer.code ? `\n\n${hi ? 'कोड' : 'Code'}: *${offer.code}*` : '';
-  const valid = till ? `\n${hi ? `${till} तक` : `Valid till ${till}`}` : '';
-  const stop = `\n\n${hi ? `${org} के ऑफ़र बंद करने के लिए` : `To stop offers from ${org}`}: ${link}`;
-  return head + code + valid + stop;
-}
 const offerRow = async (c, id) => {
   const o = await c.db.prepare(`SELECT * FROM offers WHERE id = ? AND org_id = ?`).bind(id, c.org.id).first();
   if (!o) throw notFound('Offer not found.');
@@ -2521,34 +2507,43 @@ router.add('GET', '/api/offers', async (c) => {
       WHERE o.org_id = ? ORDER BY o.id DESC LIMIT 50`).bind(c.org.id).all();
   const n = await c.db.prepare(`SELECT COALESCE(SUM(CASE WHEN offers_ok = 1 THEN 1 ELSE 0 END), 0) AS agreed, COALESCE(SUM(CASE WHEN offers_ok = -1 THEN 1 ELSE 0 END), 0) AS said_no,
       COALESCE(SUM(CASE WHEN offers_ok = 0 AND phone != '' THEN 1 ELSE 0 END), 0) AS not_asked FROM parties WHERE org_id = ? AND kind != 'supplier'`).bind(c.org.id).first();
-  return json({ rows: results, agreed: n.agreed, said_no: n.said_no, not_asked: n.not_asked, gap_days: OFFER_GAP_DAYS });
+  // automatic sending: SmartTrader's WhatsApp Business number (operator secrets) and the Growth / Business plan
+  const autoWhy = !waConfigured(c.env) ? 'SmartTrader\'s WhatsApp Business number is not set up yet, so offers go with one tap each.'
+    : !hasFeature(c.org, 'autowa') ? 'Automatic offers come with the Growth and Business plans.' : '';
+  return json({ rows: results, agreed: n.agreed, said_no: n.said_no, not_asked: n.not_asked, gap_days: 7, auto_ready: !autoWhy, auto_why: autoWhy,
+    cap: Math.max(0, parseInt(c.env.WHATSAPP_OFFER_CAP || '300', 10) || 0) });
 });
 router.add('POST', '/api/offers', async (c) => {
   requireCan(c.user, 'masters');
   const b = c.body;
-  const f = { title: reqStr(b.title, 'Offer title', 80), body: reqStr(b.body, 'Message', 500), code: str(b.code, 30), valid_till: b.valid_till ? date(b.valid_till, 'Last day') : '' };
+  const f = { title: reqStr(b.title, 'Offer title', 80), body: reqStr(b.body, 'Message', 500), code: str(b.code, 30), valid_till: b.valid_till ? date(b.valid_till, 'Last day') : '',
+    auto: b.auto === true ? 1 : 0, audience: Object.hasOwn(AUDIENCES, b.audience) ? b.audience : 'all' };
   if (f.valid_till && f.valid_till < today()) throw bad('The last day of the offer has already passed.');
-  const r = await c.db.prepare(`INSERT INTO offers (org_id, title, body, code, valid_till, created_at, created_by) VALUES (?, ?, ?, ?, ?, ?, ?)`)
-    .bind(c.org.id, f.title, f.body, f.code, f.valid_till, nowIso(), c.user.id).run();
+  f.send_on = f.auto ? (b.send_on ? date(b.send_on, 'Start on') : today()) : '';
+  if (f.auto) {
+    if (!waConfigured(c.env)) throw bad('SmartTrader\'s WhatsApp Business number is not set up yet, so automatic offers cannot go. Send this one with one tap each.');
+    requireFeature(c.org, 'autowa');
+    if (f.send_on < today()) throw bad('The start day has already passed.');
+    if (f.valid_till && f.send_on > f.valid_till) throw bad('The start day is after the last day of the offer.');
+  }
+  const r = await c.db.prepare(`INSERT INTO offers (org_id, title, body, code, valid_till, created_at, created_by, auto, send_on, audience) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .bind(c.org.id, f.title, f.body, f.code, f.valid_till, nowIso(), c.user.id, f.auto, f.send_on, f.audience).run();
   return json({ id: r.meta.last_row_id, ...f }, 201);
 });
 /* who gets this offer: customers who agreed, with a mobile, not sent this offer; those sent any offer in the last week wait */
 router.add('GET', '/api/offers/:id/queue', async (c) => {
   requireCan(c.user, 'masters');
-  const off = await offerRow(c, +c.params.id), since = addDays(today(), -OFFER_GAP_DAYS + 1);
-  const { results } = await c.db.prepare(`SELECT p.id, p.name, p.phone, p.lang, p.offer_sent_at, p.offers_token FROM parties p
-      WHERE p.org_id = ? AND p.offers_ok = 1 AND p.phone != '' AND p.kind != 'supplier'
-        AND NOT EXISTS (SELECT 1 FROM offer_sends s WHERE s.offer_id = ? AND s.party_id = p.id) ORDER BY p.name LIMIT 500`).bind(c.org.id, off.id).all();
+  const off = await offerRow(c, +c.params.id);
+  const results = await offerAudience(c.db, c.org, off);
   const sent = (await c.db.prepare(`SELECT COUNT(*) AS n FROM offer_sends WHERE offer_id = ?`).bind(off.id).first()).n;
   const rows = [];
   for (const p of results) {
-    const last = (p.offer_sent_at || '').slice(0, 10);
-    if (last && last >= since) { rows.push({ party_id: p.id, name: p.name, phone: p.phone, wait_till: addDays(last, OFFER_GAP_DAYS) }); continue; }
+    if (p.wait_till) { rows.push({ party_id: p.id, name: p.name, phone: p.phone, wait_till: p.wait_till }); continue; }
     const tok = p.offers_token || await offersToken(c.db, p.id);
     const lang = cleanLang(p.lang || c.org.msg_lang);
     rows.push({ party_id: p.id, name: p.name, phone: p.phone, lang, ...sendLinks(p.phone, offerText(c.org.name, off, p.name, `${c.url.origin}/o/${tok}`, lang)) });
   }
-  return json({ offer: off, sent, rows });
+  return json({ offer: off, sent, rows, auto_ready: waConfigured(c.env) && hasFeature(c.org, 'autowa') });
 });
 router.add('POST', '/api/offers/:id/sent', async (c) => {
   requireCan(c.user, 'masters');
@@ -2570,6 +2565,18 @@ router.add('PUT', '/api/parties/:id/offers', async (c) => {
   await c.db.prepare(`UPDATE parties SET offers_ok = ?, offers_at = ?, offers_by = 'shop' WHERE id = ?`).bind(ok ? 1 : -1, nowIso(), p.id).run();
   if (ok) await offersToken(c.db, p.id);
   return json({ offers_ok: ok ? 1 : -1, offers_by: 'shop' });
+});
+router.add('PUT', '/api/offers/:id/auto', async (c) => {
+  requireCan(c.user, 'masters');
+  const off = await offerRow(c, +c.params.id), on = c.body.on === true;
+  if (on) {
+    if (!waConfigured(c.env)) throw bad('SmartTrader\'s WhatsApp Business number is not set up yet.');
+    requireFeature(c.org, 'autowa');
+    if (off.valid_till && off.valid_till < today()) throw bad('This offer has ended.');
+  }
+  await c.db.prepare(`UPDATE offers SET auto = ?, send_on = CASE WHEN ? = 1 AND (send_on = '' OR send_on < ?) THEN ? ELSE send_on END WHERE id = ?`)
+    .bind(on ? 1 : 0, on ? 1 : 0, today(), today(), off.id).run();
+  return json({ auto: on ? 1 : 0 });
 });
 /* ask the customer on WhatsApp: the message carries their own yes/no link, so the answer is theirs */
 router.add('POST', '/api/parties/:id/offers/ask', async (c) => {
@@ -3177,6 +3184,8 @@ export default {
       if (tm.due) console.log('trial mails', tm.due);
       const w = await runAutoReminders(env);
       if (w.due) console.log('auto whatsapp', JSON.stringify(w));
+      const ao = await runAutoOffers(env);
+      if (ao.due) console.log('auto offers', JSON.stringify(ao));
       // sign-in history is kept 180 days; businesses whose 7 days to close are over are deleted
       await env.DB.prepare(`DELETE FROM logins WHERE id IN (SELECT id FROM logins WHERE at < ? LIMIT 5000)`).bind(new Date(Date.now() - 180 * 864e5).toISOString()).run();
       // demo shops end after a day; several go each hour so they never pile up

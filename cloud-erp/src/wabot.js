@@ -43,7 +43,7 @@ const T = {
     vaada: (l) => `Is link par "Kab tak denge?" mein apni date chunein: ${l}`,
     shop: (s, p) => `Aapka message ${s} ko bhej diya hai. Woh yahin jawab denge${p ? ` ya aap call karein: ${p}` : ''}.`,
     passed: (s) => `Aapka message ${s} ko bhej diya hai. Hisab ke liye 1 bhejein, menu ke liye MENU.`,
-    stop: (s) => `${s} ke automatic reminder band kar diye. Phir chalu karne ke liye START bhejein.`,
+    stop: (s) => `${s} ke automatic reminder aur offer band kar diye. Reminder phir chalu karne ke liye START bhejein.`,
     start: (s) => `${s} ke reminder phir chalu kar diye.`,
   },
   hi: {
@@ -58,7 +58,7 @@ const T = {
     vaada: (l) => `इस लिंक पर "कब तक देंगे?" में अपनी तारीख चुनें: ${l}`,
     shop: (s, p) => `आपका संदेश ${s} को भेज दिया है। वे यहीं जवाब देंगे${p ? ` या आप कॉल करें: ${p}` : ''}।`,
     passed: (s) => `आपका संदेश ${s} को भेज दिया है। हिसाब के लिए 1 भेजें, मेनू के लिए MENU.`,
-    stop: (s) => `${s} के ऑटोमैटिक रिमाइंडर बंद कर दिए। फिर चालू करने के लिए START भेजें।`,
+    stop: (s) => `${s} के ऑटोमैटिक रिमाइंडर और ऑफ़र बंद कर दिए। रिमाइंडर फिर चालू करने के लिए START भेजें।`,
     start: (s) => `${s} के रिमाइंडर फिर चालू कर दिए।`,
   },
   en: {
@@ -73,7 +73,7 @@ const T = {
     vaada: (l) => `Pick your pay date under "When will you pay?" on this link: ${l}`,
     shop: (s, p) => `Your message has gone to ${s}. They will reply here${p ? ` or call them: ${p}` : ''}.`,
     passed: (s) => `Your message has gone to ${s}. Send 1 for your account, MENU for the menu.`,
-    stop: (s) => `Automatic reminders from ${s} are stopped. Send START to turn them on again.`,
+    stop: (s) => `Automatic reminders and offers from ${s} are stopped. Send START to turn reminders on again.`,
     start: (s) => `Reminders from ${s} are on again.`,
   },
 };
@@ -173,7 +173,8 @@ async function handleMessage(c, m) {
   switch (cmd) {
     case 'menu': return say(org.id, party.id, L.menu(org.name, first));
     case 'stop':
-      await db.prepare(`UPDATE parties SET wa_optout = 1 WHERE id = ?`).bind(party.id).run();
+      await db.prepare(`UPDATE parties SET wa_optout = 1, offers_ok = CASE WHEN offers_ok = 1 THEN -1 ELSE offers_ok END,
+          offers_by = CASE WHEN offers_ok = 1 THEN 'customer' ELSE offers_by END, offers_at = CASE WHEN offers_ok = 1 THEN ? ELSE offers_at END WHERE id = ?`).bind(new Date().toISOString(), party.id).run();
       return say(org.id, party.id, L.stop(org.name));
     case 'start':
       await db.prepare(`UPDATE parties SET wa_optout = 0 WHERE id = ?`).bind(party.id).run();

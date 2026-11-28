@@ -3,7 +3,7 @@
    Every business table carries org_id: one database serves many businesses (multi-tenant).
    migrate() runs on the first request after each deploy, so no manual migration step is needed. */
 
-export const SCHEMA_VERSION = 60;
+export const SCHEMA_VERSION = 61;
 
 // document types whose monthly totals doc_month keeps (sales and purchase money documents)
 const MONTH_TYPES = `('INV','SRET','CNOTE','BILL','PRET','DNOTE')`;
@@ -863,6 +863,15 @@ export const MIGRATIONS = {
        code TEXT NOT NULL DEFAULT '', valid_till TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, created_by INTEGER)`,
     `CREATE INDEX IF NOT EXISTS ix_offers_org ON offers (org_id, id)`,
     `CREATE TABLE IF NOT EXISTS offer_sends (offer_id INTEGER NOT NULL, party_id INTEGER NOT NULL, sent_at TEXT NOT NULL, PRIMARY KEY (offer_id, party_id))`,
+  ],
+  /* automatic WhatsApp offers (src/autowa.js runAutoOffers): an offer sent by itself from send_on, to everyone who agreed or only
+     to those who have not bought for 30 / 60 days; auto_note says how far it got; offer_sends.via 'tap' or 'auto' */
+  61: [
+    `ALTER TABLE offers ADD COLUMN auto INTEGER NOT NULL DEFAULT 0`,
+    `ALTER TABLE offers ADD COLUMN send_on TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE offers ADD COLUMN audience TEXT NOT NULL DEFAULT 'all'`,
+    `ALTER TABLE offers ADD COLUMN auto_note TEXT NOT NULL DEFAULT ''`,
+    `ALTER TABLE offer_sends ADD COLUMN via TEXT NOT NULL DEFAULT 'tap'`,
   ],
 };
 

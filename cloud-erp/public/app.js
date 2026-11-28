@@ -2562,20 +2562,28 @@ route(/^offers$/, async (el) => {
     <div class="kpis"><div class="kpi"><div class="l">Agreed to offers</div><div class="v pos">${d.agreed}</div><div class="s">only these customers get them</div></div>
       <div class="kpi"><div class="l">Not asked yet</div><div class="v">${d.not_asked}</div><div class="s">ask them from their page</div></div>
       <div class="kpi"><div class="l">Said no</div><div class="v">${d.said_no}</div><div class="s">never sent offers</div></div></div>
-    <div class="panel"><p class="muted" style="margin:0">Offers go only to customers who said yes, at most one a week each, from your own WhatsApp. Each message has a link that lets the customer stop them. Open a customer and tap <b>Ask on WhatsApp</b> to get their yes.</p></div>
-    <div class="panel flush">${table([{ h: 'Offer', f: (r) => `<b>${esc(r.title)}</b><div class="muted small">${esc(r.body.slice(0, 90))}${r.body.length > 90 ? '…' : ''}</div>` },
+    <div class="panel"><p class="muted" style="margin:0">Offers go only to customers who said yes, at most one a week each. Each message has a link that lets the customer stop them. Open a customer and tap <b>Ask on WhatsApp</b> to get their yes.</p>
+      <p class="muted small" style="margin:8px 0 0">${d.auto_ready ? `<b>Automatic:</b> an offer can go by itself from SmartTrader's WhatsApp number, 10 am to 7 pm, up to ${d.cap} a month.` : `<b>Automatic sending:</b> ${esc(d.auto_why)}`}</p></div>
+    <div class="panel flush">${table([{ h: 'Offer', f: (r) => `<b>${esc(r.title)}</b>${r.auto ? ` <span class="badge b-paid">Automatic</span>` : ''}<div class="muted small">${esc(r.body.slice(0, 90))}${r.body.length > 90 ? '…' : ''}</div>${r.auto && r.auto_note ? `<div class="muted small">${esc(r.auto_note)}</div>` : ''}` },
       { h: 'Code', f: (r) => esc(r.code || ''), cls: 'hide-sm' }, { h: 'Till', f: (r) => r.valid_till ? fdate(r.valid_till) : '', cls: 'hide-sm' },
       { h: 'Sent', num: 1, f: (r) => r.sent }, { h: '', f: (r) => `<a class="btn sm got" href="#/offers/${r.id}">Send</a>` }], d.rows, { empty: 'No offers yet. Make your first one: a festival sale, a combo, or a discount code.' })}</div>`;
   $('#of-new').onclick = () => modal('New offer', [
     { k: 'title', label: 'Offer title', required: true, placeholder: 'e.g. Diwali sale: 10% off on all sweets', wide: true },
-    { k: 'body', label: 'Message', type: 'textarea', required: true, placeholder: 'What is on offer, and anything they should know', wide: true },
-    { k: 'code', label: 'Code (optional)', placeholder: 'e.g. DIWALI10' }, { k: 'valid_till', label: 'Last day (optional)', type: 'date' }],
-    async (v) => { const r = await POST('/api/offers', v); go('offers/' + r.id); });
+    { k: 'body', label: 'Message', type: 'textarea', required: true, placeholder: 'What is on offer, and anything they should know', wide: true, help: 'Keep it short: an automatic message carries about 200 letters.' },
+    { k: 'code', label: 'Code (optional)', placeholder: 'e.g. DIWALI10' }, { k: 'valid_till', label: 'Last day (optional)', type: 'date' },
+    { k: 'audience', label: 'Who gets it', type: 'select', value: 'all', options: [{ v: 'all', t: 'Everyone who agreed' }, { v: 'lapsed30', t: 'Not bought for 30 days (come back offer)' }, { v: 'lapsed60', t: 'Not bought for 60 days' }], wide: true },
+    ...(d.auto_ready ? [{ k: 'auto', label: 'Send automatically from SmartTrader\'s WhatsApp number (no tap needed)', type: 'checkbox', value: false, wide: true },
+      { k: 'send_on', label: 'Start on (automatic only)', type: 'date', value: ME.today }] : [])],
+    async (v) => { const r = await POST('/api/offers', { ...v, auto: v.auto === true || v.auto === 'on' || v.auto === '1' }); go('offers/' + r.id); });
 });
 route(/^offers\/(\d+)$/, async (el, m) => {
   const d = await GET(`/api/offers/${m[1]}/queue`);
   const ready = d.rows.filter((r) => r.whatsapp_url), waiting = d.rows.filter((r) => !r.whatsapp_url);
-  el.innerHTML = head(esc(d.offer.title), '<a class="btn" href="#/offers">All offers</a>') + `
+  const o = d.offer, aud = { all: 'everyone who agreed', lapsed30: 'customers who have not bought for 30 days', lapsed60: 'customers who have not bought for 60 days' }[o.audience] || 'everyone who agreed';
+  el.innerHTML = head(esc(o.title), '<a class="btn" href="#/offers">All offers</a>') + `
+    <div class="panel"><div class="row"><b>${o.auto ? `Automatic from ${fdate(o.send_on)}` : 'Sent by you, one tap each'}</b>
+      ${o.auto ? '<button class="btn sm" id="of-pause">Pause automatic</button>' : d.auto_ready && !(o.valid_till && o.valid_till < ME.today) ? '<button class="btn sm got" id="of-auto">Send automatically</button>' : ''}</div>
+      <div class="muted small">Goes to ${aud}, at most one offer a week each.${o.auto ? ` SmartTrader's WhatsApp number sends it between 10 am and 7 pm, a few each hour${o.auto_note ? `. ${esc(o.auto_note)}` : '.'}` : ''}</div></div>
     <div class="panel"><div class="wa-prev"><div class="wa-bubble">${ready[0] ? waFormat(ready[0].text) : `<b>${esc(d.offer.title)}</b><br>${esc(d.offer.body)}`}</div></div></div>
     <div class="kpis"><div class="kpi"><div class="l">Sent</div><div class="v pos" id="of-sent">${d.sent}</div></div><div class="kpi"><div class="l">To send</div><div class="v">${ready.length}</div></div>
       <div class="kpi"><div class="l">Wait (got an offer this week)</div><div class="v">${waiting.length}</div></div></div>
@@ -2583,6 +2591,9 @@ route(/^offers\/(\d+)$/, async (el, m) => {
       { h: '', f: (r) => `<a class="btn sm got" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener" data-sent="${r.party_id}">Send on WhatsApp</a>` }], ready,
       { empty: d.sent ? 'Sent to everyone who agreed. 🎉' : 'No customer has agreed to offers yet. Open a customer and tap Ask on WhatsApp.' })}</div>
     ${waiting.length ? `<details class="panel"><summary>Waiting (${waiting.length}): they got an offer in the last 7 days</summary>${table([{ h: 'Customer', f: (r) => esc(r.name) }, { h: 'From', f: (r) => fdate(r.wait_till) }], waiting)}</details>` : ''}`;
+  const autoSet = (on) => api('PUT', `/api/offers/${m[1]}/auto`, { on }).then(() => render()).catch((e) => toast(e.message, 'err'));
+  if ($('#of-pause')) $('#of-pause').onclick = () => autoSet(false);
+  if ($('#of-auto')) $('#of-auto').onclick = () => { if (confirm('Send this offer automatically from SmartTrader\'s WhatsApp number to everyone in the list, starting today?')) autoSet(true); };
   $$('[data-sent]', el).forEach((a) => a.addEventListener('click', () => {
     POST(`/api/offers/${m[1]}/sent`, { party_id: +a.dataset.sent }).then(() => {
       a.outerHTML = '<span class="badge b-paid">Sent ✓</span>'; const s = $('#of-sent'); if (s) s.textContent = String(+s.textContent + 1);

@@ -130,3 +130,90 @@ export async function runAutoReminders(env, { force = false } = {}) {
   }
   return { due: orgs.length, sent };
 }
+
+/* ---------- WhatsApp offers: who gets one, the message, and the automatic sender ----------
+   An offer goes only to customers who agreed (parties.offers_ok = 1), with a mobile, not suppliers, at most one offer a week
+   each (OFFER_GAP_DAYS); the audience 'lapsed30' / 'lapsed60' keeps it to customers with no bill in that many days.
+   Automatic offers (offers.auto) go from SmartTrader's WhatsApp Business number between 10 am and 7 pm India time, a few
+   each hour, from the offer's start day until its last day (or 30 days), never to a customer who sent STOP. They use the
+   approved Marketing template WHATSAPP_OFFER_TEMPLATE (default shop_offer) with 5 parameters: customer, business, offer
+   title, details, the customer's own yes/no link; a customer who wrote in the last 24 hours gets it as free text. Meta bills
+   every marketing message, so each business sends at most WHATSAPP_OFFER_CAP (default 300) automatic offers a month. */
+export const OFFER_GAP_DAYS = 7;
+export const AUDIENCES = { all: 0, lapsed30: 30, lapsed60: 60 };
+export async function offersToken(db, partyId) {
+  await db.prepare(`UPDATE parties SET offers_token = ? WHERE id = ? AND (offers_token IS NULL OR offers_token = '')`).bind(randomHex(12), partyId).run();
+  return (await db.prepare(`SELECT offers_token FROM parties WHERE id = ?`).bind(partyId).first()).offers_token;
+}
+const fdd = (d) => `${d.slice(8, 10)}-${d.slice(5, 7)}-${d.slice(0, 4)}`;
+export function offerText(org, offer, name, link, lang) {
+  const hi = lang === 'hi', till = offer.valid_till ? fdd(offer.valid_till) : '';
+  return `*${org}*\n${hi ? `प्रिय ${name},` : `Dear ${name},`}\n\n🎉 *${offer.title}*\n${offer.body}` +
+    (offer.code ? `\n\n${hi ? 'कोड' : 'Code'}: *${offer.code}*` : '') + (till ? `\n${hi ? `${till} तक` : `Valid till ${till}`}` : '') +
+    `\n\n${hi ? `${org} के ऑफ़र बंद करने के लिए` : `To stop offers from ${org}`}: ${link}`;
+}
+/* the template's "details" parameter: one line (WhatsApp refuses new lines in a parameter), at most 200 letters */
+export function offerDetails(offer, lang) {
+  const hi = lang === 'hi', till = offer.valid_till ? fdd(offer.valid_till) : '';
+  const s = `${offer.body}${offer.code ? ` ${hi ? 'कोड' : 'Code'}: ${offer.code}.` : ''}${till ? ` ${hi ? `${till} तक।` : `Valid till ${till}.`}` : ''}`.replace(/\s+/g, ' ').trim();
+  return s.length > 200 ? s.slice(0, 197) + '…' : s;
+}
+export async function offerAudience(db, org, off, { auto = false, limit = 500 } = {}) {
+  const t = today(), since = addDays(t, -OFFER_GAP_DAYS + 1), lapsed = AUDIENCES[off.audience] || 0;
+  const { results } = await db.prepare(`SELECT p.id, p.name, p.phone, p.lang, p.offer_sent_at, p.offers_token FROM parties p
+      WHERE p.org_id = ? AND p.offers_ok = 1 AND p.phone != '' AND p.kind != 'supplier'
+        AND NOT EXISTS (SELECT 1 FROM offer_sends s WHERE s.offer_id = ? AND s.party_id = p.id)
+        ${lapsed ? `AND NOT EXISTS (SELECT 1 FROM docs d WHERE d.org_id = p.org_id AND d.party_id = p.id AND d.type = 'INV' AND d.status != 'cancelled' AND d.date >= ?)` : ''}
+        ${auto ? 'AND COALESCE(p.wa_optout, 0) = 0' : ''}
+      ORDER BY p.name LIMIT ?`).bind(...[org.id, off.id].concat(lapsed ? [addDays(t, -lapsed)] : [], [limit])).all();
+  return results.map((p) => { const last = (p.offer_sent_at || '').slice(0, 10); return { ...p, wait_till: last && last >= since ? addDays(last, OFFER_GAP_DAYS) : '' }; });
+}
+const OFFER_PER_RUN = 40, OFFER_PER_ORG_RUN = 20;
+export async function runAutoOffers(env, { force = false } = {}) {
+  if (!waConfigured(env)) return { due: 0 };
+  const hour = new Date(Date.now() + 5.5 * 3600e3).getUTCHours();
+  if (!force && (hour < 10 || hour > 18)) return { due: 0 };
+  const t = today(), base = (env.APP_URL || 'https://erp.docbrisk.com').replace(/\/$/, ''), month = t.slice(0, 8) + '01';
+  const cap = Math.max(0, parseInt(env.WHATSAPP_OFFER_CAP || '300', 10) || 0), tpl = env.WHATSAPP_OFFER_TEMPLATE || 'shop_offer';
+  const { results: offers } = await env.DB.prepare(`SELECT * FROM offers WHERE auto = 1 AND send_on != '' AND send_on <= ? AND send_on >= ?
+      AND (valid_till = '' OR valid_till >= ?) ORDER BY send_on, id LIMIT 20`).bind(t, addDays(t, -30), t).all();
+  let left = OFFER_PER_RUN, sent = 0;
+  for (const off of offers) {
+    if (left <= 0) break;
+    const org = await env.DB.prepare(`SELECT * FROM orgs WHERE id = ?`).bind(off.org_id).first();
+    const note = (s) => env.DB.prepare(`UPDATE offers SET auto_note = ? WHERE id = ?`).bind(s.slice(0, 300), off.id).run();
+    if (!org || org.demo) continue;
+    if (!hasFeature(org, 'autowa')) { await note('Paused: automatic offers need the Growth or Business plan.'); continue; }
+    const used = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM offer_sends s JOIN offers f ON f.id = s.offer_id WHERE f.org_id = ? AND s.via = 'auto' AND s.sent_at >= ?`)
+      .bind(org.id, month).first()).n;
+    if (used >= cap) { await note(`${t}: this month's ${cap} automatic offers are used up; the rest go next month or by one tap each.`); continue; }
+    const rows = await offerAudience(env.DB, org, off, { auto: true, limit: 200 });
+    const ready = rows.filter((p) => !p.wait_till), budget = Math.min(OFFER_PER_ORG_RUN, left, cap - used);
+    let n = 0, failed = 0, skipped = 0; const errs = [];
+    for (const p of ready.slice(0, budget)) {
+      const to = waNumber(p.phone);
+      if (!to) { skipped++; continue; }
+      const lang = (p.lang || org.msg_lang) === 'hi' ? 'hi' : 'en';
+      try {
+        const link = `${base}/o/${p.offers_token || await offersToken(env.DB, p.id)}`;
+        const body = offerText(org.name, off, p.name, link, lang), free = await windowOpen(env.DB, to);
+        if (free) await sendText(env, to, body); else await sendReminder(env, to, lang, [p.name, org.name, off.title, offerDetails(off, lang), link], tpl);
+        const now = nowIso();
+        await env.DB.batch([
+          env.DB.prepare(`INSERT OR IGNORE INTO offer_sends (offer_id, party_id, sent_at, via) VALUES (?, ?, ?, 'auto')`).bind(off.id, p.id, now),
+          env.DB.prepare(`UPDATE parties SET offer_sent_at = ? WHERE id = ?`).bind(now, p.id),
+          env.DB.prepare(`INSERT INTO wa_contacts (phone, org_id, party_id, last_out, updated_at) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(phone) DO UPDATE SET org_id = excluded.org_id, party_id = excluded.party_id, choices = NULL, last_out = excluded.last_out, updated_at = excluded.updated_at`)
+            .bind(to, org.id, p.id, now, now),
+          env.DB.prepare(`INSERT INTO wa_messages (org_id, party_id, phone, dir, body, kind, handled, at) VALUES (?, ?, ?, 'out', ?, 'offer', 1, ?)`).bind(org.id, p.id, to, body, now),
+        ]);
+        n++;
+      } catch (e) { failed++; if (errs.length < 2) errs.push(`${p.name}: ${e.message}`.slice(0, 120)); }
+    }
+    left -= n + failed; sent += n;
+    const total = (await env.DB.prepare(`SELECT COUNT(*) AS n FROM offer_sends WHERE offer_id = ?`).bind(off.id).first()).n;
+    const waiting = rows.length - ready.length, more = ready.length - n - failed - skipped;
+    await note(`${t}: ${total} sent so far${more > 0 ? `, ${more} more in the next hours` : ''}${waiting ? `, ${waiting} wait for their week` : ''}${skipped ? `, ${skipped} with no valid mobile` : ''}${failed ? `, ${failed} failed (${errs.join('; ')})` : ''}.`);
+  }
+  return { due: offers.length, sent };
+}
