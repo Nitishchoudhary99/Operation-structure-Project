@@ -55,6 +55,12 @@ check('one offer a week: the next one waits', q2.length === 1 && q2[0].wait_till
 check('she can stop offers from her link any time', (await pub('POST', `/api/public/offers/${tokA}`, { ok: false })).data.offers_ok === -1
   && (await rq('GET', `/api/offers/${o2.id}/queue`)).data.rows.length === 0);
 check('a made-up link is a 404', (await pub('GET', '/api/public/offers/' + '0'.repeat(24))).status === 404);
+// automatic sending: without SmartTrader's WhatsApp Business number it is refused with the reason, and the screen says so
+const ov = (await rq('GET', '/api/offers')).data;
+check('the offers screen says why automatic sending is not available', ov.auto_ready === false && /WhatsApp Business number/.test(ov.auto_why), JSON.stringify([ov.auto_ready, ov.auto_why]));
+const au = await rq('POST', '/api/offers', { title: 'Auto', body: 'x', auto: true });
+check('an automatic offer is refused with the reason, nothing half-made', au.status === 400 && /WhatsApp Business number/.test(au.data.error || ''), JSON.stringify(au));
+check('a one-tap offer for customers who have not bought for 30 days is kept', (await rq('POST', '/api/offers', { title: 'Come back', body: '10% off', audience: 'lapsed30' })).status === 201);
 const page = await fetch(BASE + '/o/' + tokA);
 check('the /o/ link opens the app with a preview naming the shop', page.status === 200 && /Offers from Offer Test Sweets/.test(await page.text()));
 console.log(`\n${pass} passed, ${fail} failed`);

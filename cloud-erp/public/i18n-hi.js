@@ -3,6 +3,11 @@
    says in English (GST, HSN, UPI, POS, GSTIN, Excel, WhatsApp) stay in English. Add a line to translate one more label. */
 export const HI = {
   // WhatsApp offers 2026-11
+  'Who gets it': 'किसे भेजें', 'Everyone who agreed': 'जिन्होंने हाँ कहा, सभी को', 'Not bought for 30 days (come back offer)': '30 दिन से ख़रीदारी नहीं (वापसी ऑफ़र)',
+  'Not bought for 60 days': '60 दिन से ख़रीदारी नहीं', 'Start on (automatic only)': 'शुरू करें (सिर्फ़ ऑटोमैटिक)',
+  'Send automatically from SmartTrader\'s WhatsApp number (no tap needed)': 'SmartTrader के WhatsApp नंबर से अपने आप भेजें (टैप की ज़रूरत नहीं)',
+  'Keep it short: an automatic message carries about 200 letters.': 'छोटा रखें: ऑटोमैटिक मैसेज में लगभग 200 अक्षर जाते हैं।',
+  'Pause automatic': 'ऑटोमैटिक रोकें', 'Send automatically': 'अपने आप भेजें', 'Automatic': 'ऑटोमैटिक', 'Sent by you, one tap each': 'आप भेजते हैं, हर ग्राहक पर एक टैप',
   'WhatsApp Offers': 'WhatsApp ऑफ़र', 'WhatsApp offers': 'WhatsApp ऑफ़र', 'New offer': 'नया ऑफ़र', 'Offer title': 'ऑफ़र का नाम', 'Message': 'मैसेज',
   'Code (optional)': 'कोड (ज़रूरी नहीं)', 'Last day (optional)': 'आख़िरी दिन (ज़रूरी नहीं)', 'Agreed to offers': 'ऑफ़र के लिए हाँ कहा',
   'only these customers get them': 'सिर्फ़ इन्हें ऑफ़र जाते हैं', 'Not asked yet': 'अभी पूछा नहीं', 'ask them from their page': 'ग्राहक के पेज से पूछें',

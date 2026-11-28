@@ -362,6 +362,22 @@ ERP_AI_MOCK=8796 node test/run.mjs http://localhost:8799
    (template language codes; Hinglish customers get the English template unless `WHATSAPP_LANG_HL` is set).
    `APP_URL` (in wrangler.toml) is the address used in the links. Meta bills each message to the operator's account.
 
+### Automatic WhatsApp offers (one-time setup by the SmartTrader operator, after the reminders above)
+
+Shops on Growth or Business can mark an offer *Send automatically* (WhatsApp Offers → New offer). From its start day
+it goes by itself, between 10 am and 7 pm India time, a few each hour, to customers who agreed to offers and never sent
+STOP, at most one offer a week each (`src/autowa.js` `runAutoOffers`, in the hourly cron).
+
+1. Meta Business → WhatsApp → Message templates → create a **Marketing** template named `shop_offer` in English (`en`)
+   and Hindi (`hi`), body with five parameters, for example:
+   `Namaste {{1}}, {{2}} ka offer: *{{3}}* {{4}} Offer band karne ke liye: {{5}}`
+   (1 = customer, 2 = business, 3 = offer title, 4 = details on one line, 5 = the customer's own yes/no link). Add Meta's
+   *Marketing opt-out* button if offered. Wait until it is approved.
+2. Optional variables: `WHATSAPP_OFFER_TEMPLATE` (another template name), `WHATSAPP_OFFER_CAP` (automatic offers per
+   business per month, default 300). Meta bills every marketing message to the operator's account.
+3. A customer who wrote to the number in the last 24 hours gets the offer as plain text instead (free). A customer's
+   STOP turns off both automatic reminders and offers; only the customer can turn offers back on, from their link.
+
 ### WhatsApp bot (one-time setup by the SmartTrader operator, after the reminders above)
 
 Uses the same WhatsApp number and token as the reminders. Answers to a customer who wrote first are free on the
