@@ -7606,14 +7606,24 @@ async function printerDialog() {
       <p><b>${st.connected ? `Connected: ${esc(st.name)}` : st.wanted ? 'Not connected right now' : 'No printer connected'}</b></p>
       ${sup.bluetooth || sup.usb ? `<div class="row" style="flex-wrap:wrap;gap:8px">${sup.bluetooth ? '<button class="btn primary" data-pc="bluetooth">Connect Bluetooth printer</button>' : ''}${sup.usb ? '<button class="btn" data-pc="usb">Connect USB printer</button>' : ''}</div>`
         : '<p class="warnbox small">This browser cannot talk to printers. Use Chrome or Edge (on Android, Windows or Mac).</p>'}
-      <label class="f" style="margin-top:10px">Paper width<select id="pw"><option value="32"${st.width === 32 ? ' selected' : ''}>58 mm (32 letters)</option><option value="48"${st.width === 48 ? ' selected' : ''}>80 mm (48 letters)</option></select></label>
+      ${chosen === 'tspl' ? `<div class="row" style="flex-wrap:wrap;gap:10px;margin-top:10px"><label class="f">Gap between labels<select id="pgap">${[[2, '2 mm (most courier rolls)'], [3, '3 mm'], [0, 'None (continuous roll)']].map(([v, t]) => `<option value="${v}"${st.gap === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label class="check" style="align-self:end"><input type="checkbox" id="pflip"${st.flip ? ' checked' : ''}> Turn the label upside down</label></div>
+        <p class="muted small">Tap <b>Test print</b> once: the test label's arrow should point to the top and the border should sit inside one label. If it is upside down, tick the box above; if it runs across two labels, change the gap.</p>` : ''}
+      <label class="f" style="margin-top:10px"${chosen === 'tspl' ? ' hidden' : ''}>Paper width<select id="pw"><option value="32"${st.width === 32 ? ' selected' : ''}>58 mm (32 letters)</option><option value="48"${st.width === 48 ? ' selected' : ''}>80 mm (48 letters)</option></select></label>
       <p class="muted small">Text in Hindi prints as a picture, so it reads as typed. A label printer gets each shipping label at the size set in Branding &amp; print (4 &times; 6 inch or 100 &times; 50 mm). A Bluetooth printer is asked for again after the page reloads; a USB one is remembered.</p>
       <p class="muted small">Bluetooth needs Chrome (Android, Windows or Mac) and a printer with Bluetooth Low Energy, which most new thermal printers have. If yours does not appear in the list, connect it by USB (OTG on a phone), or use Label PDF and share it to the printer's app.</p>
       <div class="row" style="margin-top:10px;gap:8px">${st.connected ? '<button class="btn" id="ptest">Test print</button>' : ''}${st.wanted ? '<button class="btn danger" id="pforget">Stop using it</button>' : ''}<span class="spacer"></span><button class="btn" id="pclose">Close</button></div></div></div>`;
     root.querySelectorAll('[data-pc]').forEach((b) => { b.onclick = async () => { b.disabled = true; try { await m.connect(b.dataset.pc, +$('#pw').value, chosen); toast('Printer connected'); } catch (e) { if (e.name !== 'NotFoundError') toast(e.message, 'err'); } draw(); }; });
     $('#pw').onchange = () => m.setWidth(+$('#pw').value);
     $('#plang').onchange = () => { chosen = $('#plang').value; m.setLang(chosen); draw(); };
-    if ($('#ptest')) $('#ptest').onclick = async () => { if (!(await m.test(ME.org.name))) toast('The printer did not answer.', 'err'); draw(); };
+    if ($('#pgap')) $('#pgap').onchange = () => m.setLabel({ gap: +$('#pgap').value, flip: $('#pflip').checked });
+    if ($('#pflip')) $('#pflip').onchange = () => m.setLabel({ gap: +$('#pgap').value, flip: $('#pflip').checked });
+    if ($('#ptest')) $('#ptest').onclick = async (e) => {
+      e.target.disabled = true;
+      const size = ((ME.org.print || {}).ship_size) || '4x6', mm = { '4x6': [101.6, 152.4], '100x50': [100, 50] }[size] || [101.6, 152.4];
+      if (!(await m.test(ME.org.name, mm))) toast('The printer did not answer.', 'err'); else toast('Test sent to the printer');
+      draw();
+    };
     if ($('#pforget')) $('#pforget').onclick = () => { m.forget(); draw(); };
     $('#pclose').onclick = () => { root.innerHTML = ''; };
   };

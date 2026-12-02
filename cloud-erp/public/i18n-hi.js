@@ -7,6 +7,8 @@ export const HI = {
   'Receipt printer (58 / 80 mm roll)': 'रसीद प्रिंटर (58 / 80 mm रोल)', 'Label printer (4 inch, for courier labels)': 'लेबल प्रिंटर (4 इंच, कूरियर लेबल के लिए)',
   'Print receipt on thermal printer': 'थर्मल प्रिंटर पर रसीद प्रिंट करें', 'Receipt sent to the printer': 'रसीद प्रिंटर पर भेज दी गई',
   'Label sent to the printer': 'लेबल प्रिंटर पर भेज दिया गया', 'Sending the label to the printer…': 'लेबल प्रिंटर पर भेजा जा रहा है…',
+  'Gap between labels': 'लेबलों के बीच गैप', '2 mm (most courier rolls)': '2 mm (ज़्यादातर कूरियर रोल)', 'None (continuous roll)': 'कोई नहीं (लगातार रोल)',
+  'Turn the label upside down': 'लेबल उल्टा घुमाएँ', 'Test sent to the printer': 'टेस्ट प्रिंटर पर भेजा गया', 'Test print': 'टेस्ट प्रिंट',
   // WhatsApp offers 2026-11
   'Who gets it': 'किसे भेजें', 'Everyone who agreed': 'जिन्होंने हाँ कहा, सभी को', 'Not bought for 30 days (come back offer)': '30 दिन से ख़रीदारी नहीं (वापसी ऑफ़र)',
   'Not bought for 60 days': '60 दिन से ख़रीदारी नहीं', 'Start on (automatic only)': 'शुरू करें (सिर्फ़ ऑटोमैटिक)',
