@@ -1,4 +1,8 @@
-/* Thermal printer (58 / 80 mm, ESC/POS): KOT and bill slips straight to the printer, without the browser's print dialog.
+/* Thermal printer: KOTs, sales receipts and shipping labels straight to the printer, without the browser's print dialog
+   (which shrinks a 4 x 6 label to fit the phone's idea of a page).
+   Two kinds: a receipt printer (58 / 80 mm, ESC/POS: slips as text, or as a picture when they hold Hindi) and a label
+   printer (4 inch, 203 dpi, TSPL: Xprinter, TVS LP46, TSC and most courier label printers; the label goes as a picture
+   at its exact size).
    Bluetooth (most small kitchen printers; Chrome on Android, Windows, Mac) or USB (Chrome on a computer, or Android with OTG).
    Opt-in: until a printer is connected here, everything prints through the browser as before, and if the printer fails the
    slip falls back to the browser too, so a ticket is never lost.
@@ -12,7 +16,7 @@ const pref = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'
 const savePref = (v) => { try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch (e) { /* storage off */ } };
 
 export const supported = () => ({ bluetooth: !!(navigator.bluetooth && navigator.bluetooth.requestDevice), usb: !!(navigator.usb && navigator.usb.requestDevice) });
-export const status = () => ({ connected: !!link, name: link ? link.name : '', kind: link ? link.kind : '', width: (pref() || {}).width || 32, wanted: !!pref() });
+export const status = () => { const p = pref() || {}; return { connected: !!link, name: link ? link.name : '', kind: link ? link.kind : '', width: p.width || 32, lang: p.lang === 'tspl' ? 'tspl' : 'escpos', wanted: !!pref() }; };
 
 async function btLink(device) {
   const server = await device.gatt.connect();
@@ -43,7 +47,7 @@ async function usbLink(dev) {
   throw new Error('This USB device has no printer channel.');
 }
 
-export async function connect(kind, width = 32) {
+export async function connect(kind, width = 32, lang = 'escpos') {
   if (kind === 'bluetooth') {
     const d = await navigator.bluetooth.requestDevice({ acceptAllDevices: true, optionalServices: BT_SERVICES });
     link = await btLink(d);
@@ -52,7 +56,7 @@ export async function connect(kind, width = 32) {
     const d = await navigator.usb.requestDevice({ filters: [] });      // every USB device: many cheap printers do not say they are printers
     link = await usbLink(d);
   }
-  savePref({ kind, width });
+  savePref({ kind, width, lang: lang === 'tspl' ? 'tspl' : 'escpos' });
   return status();
 }
 /* a USB printer allowed before comes back by itself after a reload */
@@ -64,6 +68,7 @@ export async function reconnect() {
 }
 export function forget() { link = null; savePref(null); }
 export const setWidth = (w) => { const p = pref(); if (p) savePref({ ...p, width: w === 48 ? 48 : 32 }); };
+export const setLang = (l) => { const p = pref(); if (p) savePref({ ...p, lang: l === 'tspl' ? 'tspl' : 'escpos' }); };
 
 /* ---- the slip ---- */
 const ESC = 0x1b, GS = 0x1d;
@@ -107,12 +112,16 @@ function kotLines(k, shop) {
   return L;
 }
 const latinOnly = (L) => L.every((l) => !l.t || /^[\x20-\x7e₹×·–—‘’“”]*$/.test(l.t));
-export function kotBytes(k, shop) {
-  const w = status().width, L = kotLines(k, shop);
-  if (!latinOnly(L) && typeof document !== 'undefined') return rasterBytes(L, w);
+export const kotBytes = (k, shop) => slipBytes(kotLines(k, shop));
+/* Any slip as lines: { t, c (centre), b (bold), g (big), q (hanging indent) }, { rule }, or { pair: [left, right], b }
+   (an amount row: label on the left, figure on the right). Plain letters go as text; anything else as a picture. */
+export function slipBytes(L, width) {
+  const w = width || status().width;
+  if (!latinOnly(L.map((l) => (l.pair ? { t: l.pair.join(' ') } : l))) && typeof document !== 'undefined') return rasterBytes(L, w);
   const s = new Slip(w);
   for (const l of L) {
     if (l.rule) { s.align('left').rule(); continue; }
+    if (l.pair) { s.align('left').bold(!!l.b).pair(l.pair[0], l.pair[1]).bold(false); continue; }
     s.align(l.c ? 'center' : 'left').bold(!!l.b).big(!!l.g);
     const cw = l.g ? Math.floor(w / 2) : w, pad = l.q || 0;
     wrap(l.t.slice(pad), cw - pad).forEach((t, i) => s.line((i ? ' '.repeat(pad) : l.t.slice(0, pad)) + t));
@@ -127,6 +136,7 @@ function rasterBytes(L, w) {
   const rows = [];
   for (const l of L) {
     if (l.rule) { rows.push({ rule: 1, h: 14 }); continue; }
+    if (l.pair) { rows.push({ ...l, h: 30 }); continue; }
     g.font = font(l);
     let line = '';
     for (const word of String(l.t).split(' ')) {
@@ -141,6 +151,7 @@ function rasterBytes(L, w) {
   let y = 4;
   for (const r of rows) {
     if (r.rule) { g.fillRect(0, y + 6, W, 2); y += r.h; continue; }
+    if (r.pair) { g.font = font(r); g.textAlign = 'left'; g.fillText(r.pair[0], 4, y); g.textAlign = 'right'; g.fillText(r.pair[1], W - 4, y); y += r.h; continue; }
     g.font = font(r); g.textAlign = r.c ? 'center' : 'left';
     g.fillText(r.t, r.c ? W / 2 : 4, y); y += r.h;
   }
@@ -157,6 +168,40 @@ function rasterBytes(L, w) {
   out.push(0x0a, 0x0a, 0x0a, GS, 0x56, 0x42, 0x00);
   return new Uint8Array(out);
 }
+
+/* ---- pictures (a shipping label, or a slip drawn as it looks on screen) ----
+   img: { width, height, data } as getImageData gives it; a dot is black when the pixel is darker than mid-grey. */
+const dark = (d, i) => d[i + 3] > 127 && d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11 < 150;
+/* ESC/POS GS v 0 in bands of 96 rows; the picture must already be the printer's width (384 or 576 dots) */
+export function escposImage(img) {
+  const W = img.width - (img.width % 8), bw = W / 8, out = [ESC, 0x40];
+  for (let y0 = 0; y0 < img.height; y0 += 96) {
+    const h = Math.min(96, img.height - y0);
+    out.push(GS, 0x76, 0x30, 0, bw & 255, bw >> 8, h & 255, h >> 8);
+    for (let y = y0; y < y0 + h; y++) for (let x = 0; x < bw; x++) {
+      let byte = 0;
+      for (let bit = 0; bit < 8; bit++) if (dark(img.data, (y * img.width + x * 8 + bit) * 4)) byte |= 0x80 >> bit;
+      out.push(byte);
+    }
+  }
+  out.push(0x0a, 0x0a, 0x0a, GS, 0x56, 0x42, 0x00);
+  return new Uint8Array(out);
+}
+/* TSPL: one label of wmm x hmm with the picture at its top-left, 203 dpi (8 dots a mm). In a TSPL bitmap a 0 bit prints. */
+export function tsplImage(img, wmm, hmm, gapmm = 2) {
+  const bw = Math.ceil(img.width / 8), enc = (s) => Array.from(s, (ch) => ch.charCodeAt(0));
+  const out = enc(`SIZE ${wmm} mm,${hmm} mm\r\nGAP ${gapmm} mm,0 mm\r\nCLS\r\nBITMAP 0,0,${bw},${img.height},0,`);
+  for (let y = 0; y < img.height; y++) for (let x = 0; x < bw; x++) {
+    let byte = 0xff;
+    for (let bit = 0; bit < 8; bit++) { const px = x * 8 + bit; if (px < img.width && dark(img.data, (y * img.width + px) * 4)) byte &= ~(0x80 >> bit); }
+    out.push(byte);
+  }
+  out.push(...enc('\r\nPRINT 1,1\r\n'));
+  return new Uint8Array(out);
+}
+/* the dots a label (or slip) picture should be drawn at for the connected printer */
+export function labelDots(wmm) { const st = status(); return st.lang === 'tspl' ? Math.round(wmm * 8) : (st.width === 48 ? 576 : 384); }
+export const labelBytes = (img, wmm, hmm) => (status().lang === 'tspl' ? tsplImage(img, wmm, hmm) : escposImage(img));
 
 /* sends the bytes; false means "print it through the browser instead" */
 export async function send(bytes) {

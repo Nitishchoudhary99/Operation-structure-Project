@@ -2309,6 +2309,7 @@ route(/^doc\/(\d+)$/, async (el, m) => {
     if (!limits().no_cancel) more.push(`<button class="btn danger" id="cancel">Cancel ${esc((T && T.label) || 'document')}</button>`);
   }
   if (d.status !== 'cancelled' && ['INV', 'SRET', 'CNOTE', 'QUOTE', 'SO', 'DN'].includes(d.type)) more.unshift('<button class="btn" id="pdfdl">Download PDF file</button>');
+  if (d.status !== 'cancelled' && d.type === 'INV' && escposWanted()) more.unshift('<button class="btn" id="thermalrc">Print receipt on thermal printer</button>');
   main.push(`<button class="btn primary" data-act="print">Print / PDF</button>`);
   const actions = [...main, more.length ? `<details class="more-menu"><summary class="btn" aria-label="More actions">More &#9662;</summary><div class="menu">${more.join('')}</div></details>` : ''];
   el.innerHTML = head(`${esc(d.number)} ${badge(d.status)}`, actions.join('')) + `
@@ -2393,6 +2394,7 @@ route(/^doc\/(\d+)$/, async (el, m) => {
   const send = () => sendDialog({ title: `Send ${d.number}`, lang: p.lang, load: (l) => GET(`/api/docs/${d.id}/share?lang=${l}`), pdf: () => docPdf(d) });
   if ($('#wa')) $('#wa').onclick = send;
   if ($('#sms')) $('#sms').onclick = send;
+  if ($('#thermalrc')) $('#thermalrc').onclick = async () => { if (await thermalReceipt(d, d.paid > 0 ? '' : undefined)) toast('Receipt sent to the printer'); else { toast('The thermal printer did not answer: tap Connect.', 'err'); printerDialog(); } };
   if ($('#pdfdl')) $('#pdfdl').onclick = async (e) => {
     const b = e.currentTarget, t = b.textContent; b.disabled = true; b.textContent = 'Making PDF…';
     try { saveFile(await docPdf(d)); } catch (err) { toast(err.message, 'err'); } finally { b.disabled = false; b.textContent = t; }
@@ -4887,7 +4889,7 @@ route(/^settings\/print$/, async (el) => {
       { item: 'Steel Water Bottle', hsn: '7323', qty: 4, unit: 'Pcs', rate: 150, discount_pct: 0, gst_rate: 18, taxable: 600, cgst: 54, sgst: 54, igst: 0, total: 708 }],
     org: { ...ME.org, print: P }, ...urls });
   const v = (k) => esc(P[k] || '');
-  el.innerHTML = head('Branding & print') + setTabs('settings/print') + `
+  el.innerHTML = head('Branding & print', '<button class="btn" id="thermal">Thermal printer…</button>') + setTabs('settings/print') + `
     <div class="grid g2 brand-grid">
     <form class="panel" id="pf"><div class="err" hidden></div>
       <h2>Look</h2>
@@ -4924,6 +4926,7 @@ route(/^settings\/print$/, async (el) => {
       <div class="row sticky-act"><span class="spacer"></span><button class="btn primary" ${canEdit ? '' : 'disabled'}>Save</button></div>
     </form>
     <div><h2 class="no-print">Preview</h2><div id="pv"></div></div></div>`;
+  $('#thermal').onclick = () => printerDialog().catch((e) => toast(e.message, 'err'));
   const form = $('#pf');
   const read = () => {
     const f = form.elements;
@@ -6688,6 +6691,16 @@ route(/^pack\/(\d+)$/, async (el, m) => {
   paint(); inp.focus();
 });
 
+/* The label as a picture at its true size: a copy drawn off screen at its own width (a phone shows the label narrower
+   than 4 inch, and drawn from there it came out taller than the label, cut at the bottom) */
+async function labelCanvas(live, widthPx) {
+  await loadScript('/vendor/html-to-image.js');
+  const box = document.createElement('div'), node = live.cloneNode(true);
+  box.style.cssText = 'position:fixed;left:-10000px;top:0;background:#fff'; node.style.maxWidth = 'none';
+  box.appendChild(node); document.body.appendChild(box);
+  try { return await window.htmlToImage.toCanvas(node, { pixelRatio: widthPx / node.offsetWidth, backgroundColor: '#ffffff', skipFonts: true }); }
+  finally { box.remove(); }
+}
 /* Shipping label for a courier parcel: the customer's name, address and phone, the sender, the order number and COD.
    Size and what it shows are set by the owner in Settings → Branding & print. */
 route(/^shiplabel\/(\d+)$/, async (el, m, q) => {
@@ -6716,13 +6729,29 @@ route(/^shiplabel\/(\d+)$/, async (el, m, q) => {
     ${to ? '' : `<div class="panel no-print"><p class="neg">This customer has no address yet. ${p.id ? `<a href="#/party/${p.id}">Add it on the customer’s page</a>` : 'Add it on the customer’s page'} so it prints here.</p></div>`}
     <div class="doc-paper ship-sheet">${one}</div>${size === '4x6' ? '<style>@media print{@page{size:4in 6in;margin:0}}</style>' : size === '100x50' ? '<style>@media print{@page{size:100mm 50mm;margin:0}}</style>' : ''}`;
   const head2 = $('.page-head', el);
-  if (head2) head2.insertAdjacentHTML('beforeend', '<button class="btn" id="lblpdf">Label PDF</button>');
+  if (head2) head2.insertAdjacentHTML('beforeend', (size !== 'a4-4' ? '<button class="btn primary" id="lblprint">Print label</button>' : '') + '<button class="btn" id="lblpdf">Label PDF</button>');
+  if ($('#lblprint')) $('#lblprint').onclick = async (e) => {
+    const m = await escposMod();
+    if (!escposWanted()) { toast('Connect your thermal printer once; the label then prints at its exact size.'); return printerDialog(); }
+    e.target.disabled = true;
+    try {
+      await m.reconnect();
+      if (!m.status().connected) { toast('Tap Connect so the printer can be reached again.', 'err'); return printerDialog(); }
+      const mm = { '4x6': [101.6, 152.4], '100x50': [100, 50] }[size] || [101.6, 152.4];
+      const dots = m.labelDots(mm[0]), canvas = await labelCanvas($('.ship', el), dots);
+      const H = m.status().lang === 'tspl' ? Math.min(canvas.height, Math.round(mm[1] * 8)) : canvas.height;
+      const img = canvas.getContext('2d').getImageData(0, 0, Math.min(canvas.width, dots), H);
+      toast('Sending the label to the printer…');
+      if (await m.send(m.labelBytes(img, Math.round(mm[0]), Math.round(mm[1])))) toast('Label sent to the printer');
+      else { toast('The printer did not answer. Check it is on, then tap Connect.', 'err'); printerDialog(); }
+    } catch (er) { toast('The label could not be printed: ' + er.message, 'err'); }
+    finally { e.target.disabled = false; }
+  };
   $('#lblpdf').onclick = async (e) => {
     e.target.disabled = true;
     try {
-      await loadScript('/vendor/html-to-image.js');
-      const node = $('.ship', el), pt = { '4x6': [288, 432], '100x50': [283.46, 141.73] }[size] || [288, 432];
-      const canvas = await window.htmlToImage.toCanvas(node, { pixelRatio: 3, backgroundColor: '#ffffff', skipFonts: true });
+      const pt = { '4x6': [288, 432], '100x50': [283.46, 141.73] }[size] || [288, 432];
+      const canvas = await labelCanvas($('.ship', el), Math.round(pt[0] / 72 * 300));    // 300 dpi
       const blob = await new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', 0.92));
       const pdf = jpegPdf([{ bytes: new Uint8Array(await blob.arrayBuffer()), w: canvas.width, h: canvas.height }], { w: pt[0], h: pt[1], m: 0 });
       const file = new File([pdf], `label-${String(d.number).replace(/[^\w.-]+/g, '-')}.pdf`, { type: 'application/pdf' });
@@ -7556,7 +7585,7 @@ let escpos = null;
 const escposWanted = () => { try { return !!localStorage.getItem('st:printer'); } catch (e) { return false; } };
 async function escposMod() { if (!escpos) escpos = await import('/escpos.js'); return escpos; }
 async function printKot(k) {
-  if (escposWanted()) { try { const m = await escposMod(); if (await m.send(m.kotBytes(k, ME.org.name))) return; toast('Thermal printer not connected: printing through the browser.', 'err'); } catch (e) { /* the browser prints */ } }
+  if (escposWanted()) { try { const m = await escposMod(); if (m.status().lang === 'escpos' && await m.send(m.kotBytes(k, ME.org.name))) return; toast('Thermal printer not connected: printing through the browser.', 'err'); } catch (e) { /* the browser prints */ } }
   let r = $('#receipt');
   if (!r) { r = document.createElement('div'); r.id = 'receipt'; r.className = 'receipt'; document.body.appendChild(r); }
   const t = new Date(k.at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
@@ -7569,17 +7598,21 @@ async function printKot(k) {
 async function printerDialog() {
   const m = await escposMod(), sup = m.supported();
   let root = $('#printer-root'); if (!root) { root = document.createElement('div'); root.id = 'printer-root'; document.body.appendChild(root); }
+  let chosen = m.status().lang;     // the type picked here, kept until a printer is connected with it
   const draw = () => { const st = m.status();
-    root.innerHTML = `<div class="modal-bg"><div class="modal" role="dialog" aria-label="Thermal printer"><h2>Thermal printer (KOT)</h2>
-      <p class="muted small">KOTs go straight to a 58 or 80 mm thermal printer, without the print dialog. Until one is connected, or if it stops answering, they print through the browser as before.</p>
+    root.innerHTML = `<div class="modal-bg"><div class="modal" role="dialog" aria-label="Thermal printer"><h2>Thermal printer</h2>
+      <p class="muted small">Receipts, KOTs and shipping labels go straight to a Bluetooth or USB thermal printer, at their real size, with no other app and no print dialog. Until one is connected, or if it stops answering, they print through the browser as before.</p>
+      <label class="f">Printer type<select id="plang"><option value="escpos"${chosen === 'escpos' ? ' selected' : ''}>Receipt printer (58 / 80 mm roll)</option><option value="tspl"${chosen === 'tspl' ? ' selected' : ''}>Label printer (4 inch, for courier labels)</option></select></label>
       <p><b>${st.connected ? `Connected: ${esc(st.name)}` : st.wanted ? 'Not connected right now' : 'No printer connected'}</b></p>
       ${sup.bluetooth || sup.usb ? `<div class="row" style="flex-wrap:wrap;gap:8px">${sup.bluetooth ? '<button class="btn primary" data-pc="bluetooth">Connect Bluetooth printer</button>' : ''}${sup.usb ? '<button class="btn" data-pc="usb">Connect USB printer</button>' : ''}</div>`
         : '<p class="warnbox small">This browser cannot talk to printers. Use Chrome or Edge (on Android, Windows or Mac).</p>'}
       <label class="f" style="margin-top:10px">Paper width<select id="pw"><option value="32"${st.width === 32 ? ' selected' : ''}>58 mm (32 letters)</option><option value="48"${st.width === 48 ? ' selected' : ''}>80 mm (48 letters)</option></select></label>
-      <p class="muted small">A KOT with Hindi dish names prints as a picture, so it reads as typed. A Bluetooth printer is asked for again after the page reloads; a USB one is remembered.</p>
+      <p class="muted small">Text in Hindi prints as a picture, so it reads as typed. A label printer gets each shipping label at the size set in Branding &amp; print (4 &times; 6 inch or 100 &times; 50 mm). A Bluetooth printer is asked for again after the page reloads; a USB one is remembered.</p>
+      <p class="muted small">Bluetooth needs Chrome (Android, Windows or Mac) and a printer with Bluetooth Low Energy, which most new thermal printers have. If yours does not appear in the list, connect it by USB (OTG on a phone), or use Label PDF and share it to the printer's app.</p>
       <div class="row" style="margin-top:10px;gap:8px">${st.connected ? '<button class="btn" id="ptest">Test print</button>' : ''}${st.wanted ? '<button class="btn danger" id="pforget">Stop using it</button>' : ''}<span class="spacer"></span><button class="btn" id="pclose">Close</button></div></div></div>`;
-    root.querySelectorAll('[data-pc]').forEach((b) => { b.onclick = async () => { b.disabled = true; try { await m.connect(b.dataset.pc, +$('#pw').value); toast('Printer connected'); } catch (e) { if (e.name !== 'NotFoundError') toast(e.message, 'err'); } draw(); }; });
+    root.querySelectorAll('[data-pc]').forEach((b) => { b.onclick = async () => { b.disabled = true; try { await m.connect(b.dataset.pc, +$('#pw').value, chosen); toast('Printer connected'); } catch (e) { if (e.name !== 'NotFoundError') toast(e.message, 'err'); } draw(); }; });
     $('#pw').onchange = () => m.setWidth(+$('#pw').value);
+    $('#plang').onchange = () => { chosen = $('#plang').value; m.setLang(chosen); draw(); };
     if ($('#ptest')) $('#ptest').onclick = async () => { if (!(await m.test(ME.org.name))) toast('The printer did not answer.', 'err'); draw(); };
     if ($('#pforget')) $('#pforget').onclick = () => { m.forget(); draw(); };
     $('#pclose').onclick = () => { root.innerHTML = ''; };
@@ -8515,8 +8548,38 @@ async function cameraScan(onCode, { once = false } = {}) {
     tick();
   } catch (e) { close(); alert('Camera not available: ' + e.message + '. Allow the camera for this site in the browser settings, or type / scan the code with a barcode scanner.'); }
 }
-function printReceipt(d, method, received) {
-  const o = d.org;
+/* the receipt as slip lines for the thermal printer (public/escpos.js); the same content as the HTML receipt below */
+function receiptLines(d, method, received) {
+  const o = d.org || ME.org, P = o.print || {}, L = [];
+  const pv = d.points && d.points.used ? r2(d.points.used * ((o.loyalty || {}).point_value || 0)) : 0, toPay = r2(d.total - pv);
+  L.push({ t: o.name, c: 1, b: 1 });
+  if (o.address) L.push({ t: o.address, c: 1 });
+  if (o.gstin) L.push({ t: 'GSTIN ' + o.gstin, c: 1 });
+  L.push({ t: P.title || (o.gstin ? 'TAX INVOICE' : 'BILL'), c: 1, b: 1 }, { t: `${d.number}  ${fdate(d.date)}`, c: 1 });
+  if (d.party && d.party.name && !/^cash/i.test(d.party.name)) L.push({ t: 'To: ' + d.party.name, c: 1 });
+  L.push({ rule: 1 });
+  for (const l of d.lines) { L.push({ t: l.item || l.description || '' }); L.push({ pair: [`  ${qtyf(l.qty)} x ${inr(l.rate)}${l.gst_rate ? `  ${l.gst_rate}%` : ''}`, inr(l.total)] }); }
+  L.push({ rule: 1 }, { pair: ['Taxable', inr(d.taxable)] });
+  if (d.igst) L.push({ pair: ['IGST', inr(d.igst)] }); else if (d.cgst || d.sgst) L.push({ pair: ['CGST', inr(d.cgst)] }, { pair: ['SGST', inr(d.sgst)] });
+  if (d.round_off) L.push({ pair: ['Round off', inr(d.round_off)] });
+  L.push({ pair: ['TOTAL', inr(d.total)], b: 1 });
+  if (pv) L.push({ pair: [`Points used (${d.points.used})`, inr(pv)] });
+  if (method !== undefined) L.push({ pair: [method ? `Paid (${method})` : 'Paid', inr(r2((d.paid || 0) - pv))] });
+  if (method === 'cash' && received > toPay) L.push({ pair: ['Change', inr(received - toPay)] });
+  if (d.balance > 0) L.push({ pair: ['Balance due', inr(d.balance)], b: 1 });
+  if (P.show_upi !== false && o.upi_id && d.balance > 0) L.push({ t: 'UPI: ' + o.upi_id, c: 1 });
+  L.push({ rule: 1 }, { t: P.footer || 'Thank you! Visit again.', c: 1 });
+  return L;
+}
+async function thermalReceipt(d, method, received) {
+  if (!escposWanted()) return false;
+  try { const m = await escposMod(); if (m.status().lang === 'escpos' && await m.send(m.slipBytes(receiptLines(d, method, received)))) return true; } catch (e) { /* the browser prints */ }
+  return false;
+}
+async function printReceipt(d, method, received) {
+  if (await thermalReceipt(d, method, received)) { toast('Receipt sent to the printer'); return; }
+  if (escposWanted()) toast('Thermal printer not connected: printing through the browser.', 'err');
+  const o = d.org || ME.org;
   let r = $('#receipt');
   if (!r) { r = document.createElement('div'); r.id = 'receipt'; r.className = 'receipt'; document.body.appendChild(r); }
   const P = o.print || {};
