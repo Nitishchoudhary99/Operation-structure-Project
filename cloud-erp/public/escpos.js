@@ -16,7 +16,7 @@ const pref = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'
 const savePref = (v) => { try { v ? localStorage.setItem(KEY, JSON.stringify(v)) : localStorage.removeItem(KEY); } catch (e) { /* storage off */ } };
 
 export const supported = () => ({ bluetooth: !!(navigator.bluetooth && navigator.bluetooth.requestDevice), usb: !!(navigator.usb && navigator.usb.requestDevice) });
-export const status = () => { const p = pref() || {}; return { connected: !!link, name: link ? link.name : '', kind: link ? link.kind : '', width: p.width || 32, lang: p.lang === 'tspl' ? 'tspl' : 'escpos', wanted: !!pref() }; };
+export const status = () => { const p = pref() || {}; return { connected: !!link, name: link ? link.name : '', kind: link ? link.kind : '', width: p.width || 32, lang: p.lang === 'tspl' ? 'tspl' : 'escpos', flip: !!p.flip, gap: p.gap === undefined ? 2 : p.gap, wanted: !!pref() }; };
 
 async function btLink(device) {
   const server = await device.gatt.connect();
@@ -24,11 +24,14 @@ async function btLink(device) {
     for (const ch of await s.getCharacteristics()) {
       if (!(ch.properties.write || ch.properties.writeWithoutResponse)) continue;
       const fast = ch.properties.writeWithoutResponse && ch.writeValueWithoutResponse;
+      let size = 180;          // small chunks: cheap printers have tiny buffers; some take only 20 bytes a write
       return { kind: 'bluetooth', name: device.name || 'Bluetooth printer', write: async (bytes) => {
-        for (let i = 0; i < bytes.length; i += 180) {       // small chunks: cheap printers have tiny buffers
-          const part = bytes.slice(i, i + 180);
-          if (fast) await ch.writeValueWithoutResponse(part); else await ch.writeValue(part);
-          if (fast) await new Promise((r) => setTimeout(r, 15));
+        for (let i = 0; i < bytes.length;) {
+          const part = bytes.slice(i, i + size);
+          try { if (fast) await ch.writeValueWithoutResponse(part); else await ch.writeValue(part); }
+          catch (e) { if (size > 20) { size = 20; continue; } throw e; }      // the same bytes again, smaller
+          i += part.length;
+          if (fast) await new Promise((r) => setTimeout(r, size > 20 ? 15 : 4));
         }
       } };
     }
@@ -69,6 +72,9 @@ export async function reconnect() {
 export function forget() { link = null; savePref(null); }
 export const setWidth = (w) => { const p = pref(); if (p) savePref({ ...p, width: w === 48 ? 48 : 32 }); };
 export const setLang = (l) => { const p = pref(); if (p) savePref({ ...p, lang: l === 'tspl' ? 'tspl' : 'escpos' }); };
+/* label printers: turn the print 180 degrees (it comes out upside down on some printers), and the gap between labels
+   in mm (0 = a continuous roll) */
+export const setLabel = (o) => { const p = pref(); if (p) savePref({ ...p, flip: !!o.flip, gap: [0, 2, 3].includes(+o.gap) ? +o.gap : 2 }); };
 
 /* ---- the slip ---- */
 const ESC = 0x1b, GS = 0x1d;
@@ -188,9 +194,9 @@ export function escposImage(img) {
   return new Uint8Array(out);
 }
 /* TSPL: one label of wmm x hmm with the picture at its top-left, 203 dpi (8 dots a mm). In a TSPL bitmap a 0 bit prints. */
-export function tsplImage(img, wmm, hmm, gapmm = 2) {
+export function tsplImage(img, wmm, hmm, gapmm = 2, flip = false) {
   const bw = Math.ceil(img.width / 8), enc = (s) => Array.from(s, (ch) => ch.charCodeAt(0));
-  const out = enc(`SIZE ${wmm} mm,${hmm} mm\r\nGAP ${gapmm} mm,0 mm\r\nCLS\r\nBITMAP 0,0,${bw},${img.height},0,`);
+  const out = enc(`SIZE ${wmm} mm,${hmm} mm\r\nGAP ${gapmm} mm,0 mm\r\nDIRECTION ${flip ? 1 : 0}\r\nCLS\r\nBITMAP 0,0,${bw},${img.height},0,`);
   for (let y = 0; y < img.height; y++) for (let x = 0; x < bw; x++) {
     let byte = 0xff;
     for (let bit = 0; bit < 8; bit++) { const px = x * 8 + bit; if (px < img.width && dark(img.data, (y * img.width + px) * 4)) byte &= ~(0x80 >> bit); }
@@ -201,7 +207,7 @@ export function tsplImage(img, wmm, hmm, gapmm = 2) {
 }
 /* the dots a label (or slip) picture should be drawn at for the connected printer */
 export function labelDots(wmm) { const st = status(); return st.lang === 'tspl' ? Math.round(wmm * 8) : (st.width === 48 ? 576 : 384); }
-export const labelBytes = (img, wmm, hmm) => (status().lang === 'tspl' ? tsplImage(img, wmm, hmm) : escposImage(img));
+export const labelBytes = (img, wmm, hmm) => { const st = status(); return st.lang === 'tspl' ? tsplImage(img, wmm, hmm, st.gap, st.flip) : escposImage(img); };
 
 /* sends the bytes; false means "print it through the browser instead" */
 export async function send(bytes) {
@@ -209,4 +215,21 @@ export async function send(bytes) {
   if (!link) return false;
   try { await link.write(bytes); return true; } catch (e) { link = null; return false; }
 }
-export const test = (shop) => send(new Slip(status().width).align('center').bold(true).line(shop).bold(false).line('Printer connected').line(new Date().toLocaleString('en-IN')).rule().end());
+export const test = (shop, label) => send(status().lang === 'tspl' ? testLabel(shop, label || [101.6, 152.4])
+  : new Slip(status().width).align('center').bold(true).line(shop).bold(false).line('Printer connected').line(new Date().toLocaleString('en-IN')).rule().end());
+/* a test label at the label's size: a border, the shop, and an arrow at the top, so a label printed upside down or
+   cut across two labels is seen at once */
+function testLabel(shop, [wmm, hmm]) {
+  const W = Math.round(wmm * 8), H = Math.round(hmm * 8), cv = document.createElement('canvas'), g = cv.getContext('2d');
+  cv.width = W - (W % 8); cv.height = H;
+  g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, H); g.fillStyle = '#000'; g.strokeStyle = '#000'; g.lineWidth = 6;
+  g.strokeRect(8, 8, cv.width - 16, H - 16);
+  const s = Math.min(cv.width, H) / 10;
+  g.beginPath(); g.moveTo(cv.width / 2, 24); g.lineTo(cv.width / 2 - s, 24 + s); g.lineTo(cv.width / 2 + s, 24 + s); g.closePath(); g.fill();
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = `bold ${Math.round(s * 0.55)}px Arial, sans-serif`; g.fillText('TOP', cv.width / 2, 40 + s * 1.5);
+  g.fillText(String(shop || 'SmartTrader').slice(0, 30), cv.width / 2, H / 2);
+  g.font = `${Math.round(s * 0.4)}px Arial, sans-serif`; g.fillText('Test label: the arrow should point to the top', cv.width / 2, H / 2 + s);
+  const st = status();
+  return tsplImage(g.getImageData(0, 0, cv.width, H), Math.round(wmm), Math.round(hmm), st.gap, st.flip);
+}
