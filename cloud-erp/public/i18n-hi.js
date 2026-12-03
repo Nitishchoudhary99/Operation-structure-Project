@@ -921,6 +921,10 @@ export const HI = {
   "Send the receipt on WhatsApp": "रसीद WhatsApp पर भेजें",
   "Search expenses": "खर्च खोजें",
   "The latest 300 are shown. Search by name, number or reference to find older ones.": "सबसे नई 300 दिख रही हैं। पुरानी ढूँढने के लिए नाम, नंबर या रेफ़रेंस से खोजें।",
+  // a voided receipt: tell the customer
+  "Receipt cancelled: tell the customer": "रसीद रद्द: ग्राहक को बताएँ",
+  "Tell the customer": "ग्राहक को बताएँ",
+  "If the customer has this receipt on WhatsApp, let them know it no longer counts, and what they owe now.": "अगर ग्राहक के पास यह रसीद WhatsApp पर है, तो उन्हें बताएँ कि यह अब नहीं गिनी जाएगी, और अब उनका कितना बकाया है।",
 };
 /* Lines with numbers, dates or names in them: the whole line must match; $1, $2… keep what was there. */
 // lines with numbers in the promises and cash screens

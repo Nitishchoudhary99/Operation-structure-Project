@@ -2706,6 +2706,10 @@ async function paymentForm(kind, { party_id = '', amount = '', doc, date = '', r
 const sendReceipt = (r, lang) => sendDialog({ title: `Send receipt ${r.number}`, lang, later: 'Not now', closed: () => render(),
   intro: '<p class="muted">The customer gets the receipt on WhatsApp: amount, date, who collected it and the balance left.</p>',
   load: (l) => GET(`/api/payments/${r.id}/message?lang=${l}`) });
+/* a receipt voided after the customer got it on WhatsApp: the same message turns into "cancelled", with what they owe now */
+const sendCancelled = (r, lang) => sendDialog({ title: 'Receipt cancelled: tell the customer', lang, later: 'Not now', closed: () => render(),
+  intro: '<p class="muted">If the customer has this receipt on WhatsApp, let them know it no longer counts, and what they owe now.</p>',
+  load: (l) => GET(`/api/payments/${r.id}/message?lang=${l}`) });
 /* Receipts / Payments: today's, this month's and last month's money on top (a tap narrows the list to it), the money
    account as chips, then one card per entry. A tap opens the entry: its details, the receipt on WhatsApp, void. */
 const payList = (kind) => async (el, m, q) => {
@@ -2735,7 +2739,9 @@ const payList = (kind) => async (el, m, q) => {
     ${rc && !r.void ? `<div class="lx"><button type="button" class="btn sm wa" data-rcpt="${r.id}" aria-label="Send on WhatsApp" title="Send the receipt on WhatsApp">${iconi('chat')}<span>WhatsApp</span></button></div>` : ''}`;
   const voidIt = async (r) => {
     if (!confirm('Void this entry? Its accounting will be reversed and the invoices/bills re-opened.')) return;
-    try { await POST(`/api/payments/${r.id}/void`); dirty('accounts', 'parties'); toast('Entry voided'); render(); } catch (e) { toast(e.message, 'err'); }
+    try { await POST(`/api/payments/${r.id}/void`); } catch (e) { toast(e.message, 'err'); return; }
+    dirty('accounts', 'parties'); toast('Entry voided');
+    if (rc) sendCancelled(r); else render();
   };
   const open = (r) => {
     const canVoid = !r.void && ME.can.finance && !limits().no_cancel;
@@ -2744,10 +2750,10 @@ const payList = (kind) => async (el, m, q) => {
         ${r.reference ? `<span>Reference</span><b>${esc(r.reference)}</b>` : ''}${r.tds ? `<span>TDS${r.tds_section ? ' ' + esc(r.tds_section) : ''}</span><b>${inr(r.tds)}</b>` : ''}
         ${notes(r) ? `<span>Note</span><b>${esc(notes(r))}</b>` : ''}</div>
       <div class="actions">${canVoid ? '<button type="button" class="btn danger" data-v>Void</button>' : ''}${seen('parties') ? `<a class="btn" href="#/party/${r.party_id}" data-x>Open ledger</a>` : ''}
-        ${rc && !r.void ? `<button type="button" class="btn primary" data-w>${iconi('chat')} Send on WhatsApp</button>` : '<button type="button" class="btn" data-x>Close</button>'}</div>`);
+        ${rc ? `<button type="button" class="btn primary" data-w>${iconi('chat')} ${r.void ? 'Tell the customer' : 'Send on WhatsApp'}</button>` : '<button type="button" class="btn" data-x>Close</button>'}</div>`);
     const v = $('[data-v]', D.el), w = $('[data-w]', D.el);
     if (v) v.onclick = () => { D.close(); voidIt(r); };
-    if (w) w.onclick = () => { D.close(); sendReceipt(r); };
+    if (w) w.onclick = () => { D.close(); (r.void ? sendCancelled : sendReceipt)(r); };
   };
   const empty = filtered ? '<div class="panel"><div class="empty">Nothing matches.</div></div>'
     : `<div class="panel">${emptyCta(rc ? 'Money you get from customers shows here. Record it to clear their bills.' : 'Money you pay to suppliers shows here.', `<button class="btn primary" data-np>+ ${add}</button>`, 'doc')}</div>`;

@@ -1427,6 +1427,24 @@ const setPlan = (orgName, plan, months = 12) => adm('GET', '/api/admin/orgs').th
   check('...and the expenses list has no other entry types even when asked', (await gm('/api/expenses?ref_type=INV')).data.entries.every((e) => e.ref_type === 'EXP'));
 }
 
+/* --- a receipt voided after the customer got it: the message tells them it no longer counts, and what they owe now --- */
+{
+  const O = await tenant('VoidNote', '203.0.113.32');
+  const cash = (await O.get('/api/accounts')).data.rows.find((a) => a.sys === 'cash');
+  const cu = (await O.post('/api/parties', { name: 'Mohan Lal', kind: 'customer', state: 'Rajasthan', phone: '9876500077' })).data;
+  await O.post('/api/docs', { type: 'INV', party_id: cu.id, lines: [{ description: 'Work', qty: 1, rate: 1000, gst_rate: 0 }] });
+  const rc = (await O.post('/api/payments', { kind: 'receipt', party_id: cu.id, account_id: cash.id, amount: 600 })).data;
+  const sent = (await O.get(`/api/payments/${rc.id}/message?lang=en`)).data;
+  check('a receipt before it is voided', !sent.void && sent.text.includes('Payment received') && sent.text.includes('Balance now: *₹400.00*'), sent.text);
+  check('...is voided', (await O.post(`/api/payments/${rc.id}/void`)).status === 200);
+  const m = (await O.get(`/api/payments/${rc.id}/message?lang=en`)).data;
+  check('...then its message says it is cancelled, with the balance now', m.void && m.text.includes('Receipt cancelled') && m.text.includes(rc.number) && m.text.includes('₹600.00')
+    && m.text.includes('Balance now: *₹1,000.00*') && !m.text.includes('Payment received') && m.whatsapp_url.includes('phone=919876500077')
+    && /cancelled/.test(m.sms_text) && m.sms_text.includes('Rs 1,000.00'), JSON.stringify(m));
+  const mh = (await O.get(`/api/payments/${rc.id}/message?lang=hi`)).data;
+  check('...in Hindi too', mh.text.includes('रसीद रद्द') && mh.text.includes('अब बकाया: *₹1,000.00*'), mh.text);
+}
+
 /* --- finding 24: who can publish customer links, and turning them off --- */
 {
   const O = await tenant('Links', '203.0.113.16');
