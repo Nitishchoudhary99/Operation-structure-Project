@@ -1862,17 +1862,24 @@ router.add('POST', '/api/demo', async (c) => {
   const accts = Object.fromEntries((((await call('GET', '/api/accounts')) || {}).rows || []).map((a) => [a.sys || a.code, a]));
   const bills = [[0, 0, [[0, 2], [4, 20]]], [0, 2, [[1, 1], [6, 4]]], [1, 3, [[3, 2], [7, 3]]], [2, 5, [[0, 3], [1, 2]]], [3, 6, [[2, 1], [6, 6]]],
     [4, 8, [[3, 1], [0, 1]]], [5, 9, [[4, 40], [5, 6]]], [1, 12, [[0, 4], [7, 5]]], [0, 15, [[2, 1], [1, 1]]], [2, 18, [[6, 5], [3, 1]]], [3, 21, [[7, 4], [4, 30]]], [4, 26, [[0, 2], [1, 2]]]];
+  /* Cloudflare stops work left after the answer at 30 seconds, and one call after another the sample month took longer
+     than that on the live server: the khata, the expense, the purchase bill and most receipts never came. So the bills
+     go in three lanes (today's three first), then everything else at once. Each receipt names its own bill, so receipts
+     for one customer made together cannot settle the same bill twice. */
   const made = [];
-  const bill = async ([pi, ago, lines]) => {
+  const bill = async (k, [pi, ago, lines]) => {
     if (!P[pi] || lines.some(([ii]) => !I[ii])) return;
-    made.push([pi, await call('POST', '/api/docs', { type: 'INV', party_id: P[pi].id, date: day(ago), lines: lines.map(([ii, q]) => ({ item_id: I[ii].id, qty: q })) })]);
+    made[k] = [pi, await call('POST', '/api/docs', { type: 'INV', party_id: P[pi].id, date: day(ago), lines: lines.map(([ii, q]) => ({ item_id: I[ii].id, qty: q })) })];
   };
-  for (const b of bills) await bill(b);
+  await Promise.all([0, 1, 2].map(async (lane) => { for (let k = lane; k < bills.length; k += 3) await bill(k, bills[k]); }));
   const cash = accts.cash || accts.upi, upi = accts.upi || accts.cash;
-  for (const [k, [pi, d]] of made.entries()) if (d && cash && k % 3 !== 1) await call('POST', '/api/payments', { kind: 'receipt', party_id: P[pi].id, account_id: (k % 2 ? cash : upi).id, amount: d.total });
-  if (sup && I[2]) await call('POST', '/api/docs', { type: 'BILL', party_id: sup.id, date: day(4), lines: [{ item_id: I[2].id, qty: 10, rate: 1900 }, { item_id: I[5].id, qty: 24, rate: 110 }] });
-  if (accts['6000'] && cash) await call('POST', '/api/expenses', { account_id: accts['6000'].id, paid_from: cash.id, amount: 4000, notes: 'Electricity and staff tea', date: day(10) });
-  for (const [name, amt, note] of [['Ramesh (tea stall)', 850, 'Sugar and tea'], ['Sunita ji', 1240, 'Monthly ration']]) await call('POST', '/api/khata', { name, kind: 'gave', amount: amt, note });
+  await Promise.all([
+    ...made.map(([pi, d], k) => (d && cash && k % 3 !== 1 ? call('POST', '/api/payments', { kind: 'receipt', party_id: P[pi].id, account_id: (k % 2 ? cash : upi).id,
+      amount: d.total, allocations: [{ doc_id: d.id, amount: d.total }] }) : null)),
+    sup && I[2] ? call('POST', '/api/docs', { type: 'BILL', party_id: sup.id, date: day(4), lines: [{ item_id: I[2].id, qty: 10, rate: 1900 }, { item_id: I[5].id, qty: 24, rate: 110 }] }) : null,
+    accts['6000'] && cash ? call('POST', '/api/expenses', { account_id: accts['6000'].id, paid_from: cash.id, amount: 4000, notes: 'Electricity and staff tea', date: day(10) }) : null,
+    ...[['Ramesh (tea stall)', 850, 'Sugar and tea'], ['Sunita ji', 1240, 'Monthly ration']].map(([name, amt, note]) => call('POST', '/api/khata', { name, kind: 'gave', amount: amt, note })),
+  ]);
   };
   // the sample month fills in after the answer: the app shows "Opening a demo shop" until the first bills are there
   const ctx = REQ_CTX.get(c.request);
