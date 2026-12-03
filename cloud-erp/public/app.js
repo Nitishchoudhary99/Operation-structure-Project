@@ -170,7 +170,13 @@ function toast(msg, kind = 'ok') {
   clearTimeout(toast.t); toast.t = setTimeout(() => t.classList.remove('show'), kind === 'err' ? 4000 : 2600);
 }
 /* An empty list that says what to do next, with a button */
-const emptyCta = (text, btn = '') => `<div class="empty-cta"><p>${text}</p>${btn}</div>`;
+/* line drawings for empty lists: a ledger and a customer, a shelf of boxes, a bill */
+const ILL = {
+  people: '<rect class="p" x="28" y="14" width="56" height="70" rx="4"/><path class="l" d="M38 30h36M38 40h36M38 50h22M38 60h28"/><circle class="p" cx="96" cy="46" r="10"/><path class="p" d="M80 84a16 16 0 0 1 32 0z"/><circle class="m" cx="106" cy="20" r="5"/>',
+  box: '<path class="l" d="M18 82h96"/><rect class="p" x="26" y="50" width="30" height="32" rx="2"/><path class="l" d="M26 60h30M41 50v10"/><rect class="p" x="60" y="36" width="42" height="46" rx="2"/><path class="l" d="M60 48h42M81 36v12"/><rect class="p" x="36" y="24" width="22" height="26" rx="2"/><circle class="m" cx="108" cy="22" r="5"/>',
+  doc: '<path class="p" d="M40 10h50v74l-8-5-8 5-8-5-8 5-8-5-10 5z"/><path class="l" d="M50 26h30M50 36h30M50 46h18"/><path class="l" d="M58 58h16M58 64h16M63 58c7 0 7 11 0 11h-4l11 9"/><circle class="m" cx="102" cy="20" r="5"/>',
+};
+const emptyCta = (text, btn = '', ill = '') => `<div class="empty-cta">${ill && ILL[ill] ? `<svg class="ill" viewBox="0 0 132 96" aria-hidden="true"><ellipse class="s" cx="66" cy="88" rx="50" ry="6"/>${ILL[ill]}</svg>` : ''}<p>${text}</p>${btn}</div>`;
 
 function table(cols, rows, { onRow, foot, empty = 'Nothing here yet.' } = {}) {
   if (!rows.length) return `<div class="empty">${empty}</div>`;
@@ -279,12 +285,16 @@ function enhanceTables(root) {
     bar.className = 'ttools';
     const named = heads.map((h, i) => [h.textContent.trim(), i]).filter(([h]) => h);
     if (n >= 8) {
-      bar.innerHTML = `<input type="search" placeholder="Filter these ${n} rows" aria-label="Filter rows" autocomplete="off" value="${esc(saved.q || '')}"><span class="muted small" data-count></span>
-        ${named.length >= 4 ? `<details class="more-menu colmenu"><summary class="btn sm">Columns</summary><div class="menu">${named.map(([h, i]) => `<label class="check"><input type="checkbox" data-col="${i}" ${heads[i].hidden ? '' : 'checked'}> ${esc(h)}</label>`).join('')}
-          <button type="button" class="btn sm" data-reset>Reset this list</button></div></details>` : ''}
-        <button type="button" class="btn sm" data-csv>Download (CSV)</button>`;
+      // one search box on a screen: when the page has its own, this list's filter waits in the ⋯ menu (with Columns and the download)
+      const own = $$('input[type=search]', tb.closest('.page') || document).some((x) => !x.closest('.ttools'));
+      bar.innerHTML = `<input type="search" placeholder="Filter these ${n} rows" aria-label="Filter rows" autocomplete="off" value="${esc(saved.q || '')}" ${own && !saved.q ? 'hidden' : ''}><span class="muted small" data-count></span>
+        <details class="more-menu tmenu"><summary class="btn sm" title="List options" aria-label="List options">&#8943;</summary><div class="menu">
+          ${own ? '<button type="button" class="btn" data-filt>Filter these rows</button>' : ''}<button type="button" class="btn" data-csv>Download (CSV)</button>
+          ${named.length >= 4 ? `<div class="mh">Columns</div><div class="mcols">${named.map(([h, i]) => `<label class="check"><input type="checkbox" data-col="${i}" ${heads[i].hidden ? '' : 'checked'}> ${esc(h)}</label>`).join('')}</div>` : ''}
+          <button type="button" class="btn" data-reset>Reset this list</button></div></details>`;
       tb.closest('.tbl-wrap').before(bar);
       $('input', bar).oninput = (e) => { q = e.target.value.trim().toLowerCase(); keep({ q: e.target.value.trim() }); paint(); };
+      if ($('[data-filt]', bar)) $('[data-filt]', bar).onclick = () => { const f = $('input[type=search]', bar); f.hidden = false; f.focus(); };
       bar.addEventListener('change', (e) => {
         const c = e.target.closest('[data-col]'); if (!c) return;
         showCol(+c.dataset.col, c.checked);
@@ -665,8 +675,8 @@ async function startDemo() {
 function demoBar() {
   if (!ME.org.demo) return '';
   return LANG === 'hi'
-    ? `<div class="demobar">यह <b>डेमो दुकान</b> है: सैंपल डेटा, 24 घंटे में मिट जाएगा। आज़माइए, कुछ भी बिगड़ेगा नहीं। <button class="btn sm primary" type="button" id="demosignup">अपना फ़्री खाता बनाएँ</button></div>`
-    : `<div class="demobar">This is a <b>demo shop</b> with sample data, deleted in 24 hours. Try anything, nothing can break. <button class="btn sm primary" type="button" id="demosignup">Create your free account</button></div>`;
+    ? `<div class="demobar"><span class="dtext" data-keep>डेमो दुकान: सैंपल डेटा, 24 घंटे में मिट जाएगा। कुछ भी आज़माइए।</span><button class="btn sm primary" type="button" id="demosignup">फ़्री खाता बनाएँ</button></div>`
+    : `<div class="demobar"><span class="dtext">Demo shop with sample data, deleted in 24 hours. Try anything.</span><button class="btn sm primary" type="button" id="demosignup">Create free account</button></div>`;
 }
 function planWarn() {
   const p = ME.plan || {}, hi = LANG === 'hi';
@@ -726,6 +736,8 @@ const NEW_MENU = [['new/INV', 'Sales invoice', 'sales', 'sales/INV', 'doc'], ['j
   ['items?new=1', 'Product / item', 'items', 'items', 'tag'], ['parties?new=1', 'Customer / supplier', 'masters', 'parties', 'user'], ['stock', 'See stock', 'items', 'stock', 'layers']];
 /* one line-icon set (24-unit grid, drawn with the text colour) for the quick actions and the dashboard */
 const ICONS = {
+  stop: '<rect x="6" y="6" width="12" height="12" rx="2"/>', clip: '<path d="m20 11-8.5 8.5a5 5 0 0 1-7-7L13 4a3.3 3.3 0 0 1 4.7 4.7l-8.4 8.4a1.7 1.7 0 0 1-2.4-2.4L14.5 7"/>',
+  return: '<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>', pdf: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5"/><path d="M9.5 16.5h5M9.5 13h5"/>',
   doc: '<path d="M7 3h7l5 5v13H7z"/><path d="M14 3v5h5M10 13h6M10 17h6"/>', bolt: '<path d="M13 2 5 14h6l-1 8 8-12h-6z"/>', cart: '<path d="M3 4h2l2.5 11h10L20 7H6.2"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
   box: '<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="m3 7.5 9 4.5 9-4.5M12 12v9"/>', truck: '<path d="M2 6h11v10H2zM13 10h4l3 3v3h-7"/><circle cx="6" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>',
   in: '<path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v3h16v-3"/>', out: '<path d="M12 15V3m0 0L8 7m4-4 4 4"/><path d="M4 17v3h16v-3"/>', wallet: '<path d="M3 7h16a2 2 0 0 1 2 2v9H3z"/><path d="M3 7V5h13v2M16 13h2"/>',
@@ -733,7 +745,32 @@ const ICONS = {
   user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', layers: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>', home: '<path d="m3 11 9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>', menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', bell: '<path d="M6 16V11a6 6 0 1 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>', grid: '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>',
+  gift: '<path d="M4 11h16v9H4zM3 7h18v4H3zM12 7v13"/><path d="M12 7C10.5 4 7 4 7 6.2 7 7 9 7 12 7zm0 0c1.5-3 5-3 5-.8C17 7 15 7 12 7z"/>',
+  camera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>', mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/>', star: '<path d="m12 3 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/>',
+  zoom: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4M11 8v6M8 11h6"/>', pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  note: '<path d="M5 3h10l4 4v14H5z"/><path d="M9 11h6M9 15h4"/>', phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
+  coins: '<ellipse cx="9" cy="7" rx="6" ry="3"/><path d="M3 7v4c0 1.7 2.7 3 6 3s6-1.3 6-3V7"/><path d="M9 14v3c0 1.7 2.7 3 6 3s6-1.3 6-3v-4c0-1.6-2.4-2.9-5.5-3"/>',
+  check: '<path d="m5 12 5 5 9-10"/>', sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>', eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff: '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.3 2 12 2 12s3.6 7 10 7a9.6 9.6 0 0 0 4.4-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  chart: '<path d="M5 20V11M11 20V5M17 20v-7M3 20h18"/>', people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5a6.5 6.5 0 0 1 3.5 5.5"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/><circle cx="12" cy="12" r="6.6"/>',
+  receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>', send: '<path d="M21 3 3 10.5l7 2.5 2.5 7z"/><path d="M10 13 21 3"/>',
+  chat: '<path d="M4 20l1.3-3.8A8 8 0 1 1 8 19z"/><path d="M9 10h6M9 13.5h4"/>', pulse: '<path d="M3 12h4l2.5-6 4 12 2.5-6h5"/>', pen: '<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="m14 7 3 3"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', printer: '<path d="M7 9V3h10v6M7 17H4V9h16v8h-3"/><path d="M7 14h10v7H7z"/>',
+  shirt: '<path d="M8 3 3 6l2 5 3-1v11h8V10l3 1 2-5-5-3a4 4 0 0 1-8 0z"/>', pill: '<path d="M10.5 3.5a5 5 0 0 1 7 7l-7 7a5 5 0 0 1-7-7z"/><path d="m7 7 7 7"/>',
+  mobile: '<rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18h2"/>', wrench: '<path d="M14.7 6.3a4 4 0 0 0-5.4 5l-6 6a1.4 1.4 0 0 0 2 2l6-6a4 4 0 0 0 5-5.4l-2.5 2.5-2-.6-.6-2z"/>',
+  bricks: '<path d="M3 5h18v14H3zM3 9.7h18M3 14.3h18M9 5v4.7M15 5v4.7M6 9.7v4.6M12 9.7v4.6M18 9.7v4.6M9 14.3V19M15 14.3V19"/>',
+  utensils: '<path d="M7 3v8M5 3v5a2 2 0 0 0 4 0V3M7 11v10M17 3c-2 1-3 4-3 7h3v11"/>', factory: '<path d="M3 21V10l5 3v-3l5 3v-3l5 3V4h3v17z"/><path d="M7 17h2M12 17h2"/>',
+  briefcase: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2M3 13h18"/>',
 };
+/* SmartTrader's mark: a shop awning, green and marigold. The shop's own logo (Settings → Branding) takes its place. */
+const AWNING = '<svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#0b7a43"/><path d="M6 8h20l1.6 7H4.4z" fill="#fff"/>'
+  + '<path d="M10 8h4l-.32 7H9.04zM18 8h4l.96 7h-4.64z" fill="#f5a524"/><path d="M4.4 15a2.32 2.32 0 0 0 4.64 0zM13.68 15a2.32 2.32 0 0 0 4.64 0zM22.96 15a2.32 2.32 0 0 0 4.64 0z" fill="#fff"/>'
+  + '<path d="M9.04 15a2.32 2.32 0 0 0 4.64 0zM18.32 15a2.32 2.32 0 0 0 4.64 0z" fill="#f5a524"/><path d="M7.5 19.5V26h17v-6.5M14 26v-3.8h4V26" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></svg>';
+const shopMark = () => { const v = ME && ME.org && ME.org.print && ME.org.print.logo; return v ? `<img class="mark" src="/api/org/files/logo?v=${esc(v)}" alt="" width="30" height="30">` : AWNING; };
+const iconi = (k) => icon(k).replace('class="ico"', 'class="ico i"');   // an icon inside a line of text
 const icon = (k) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[k] || ''}</svg>`;
 
 /* Simple mode (the default) keeps the everyday screens in the menu and puts the specialist ones under "More features",
@@ -777,18 +814,26 @@ function forYou() {
   const used = Object.entries(useLocal()).filter(([h, n]) => n >= 3 && h !== 'dashboard').sort((a, b) => b[1] - a[1]).map(([h]) => h);
   return [...new Set([...fromPains, ...used])].filter(ok).slice(0, 6).map((h) => [h, label.get(h)]);
 }
+/* the menu's groups as a shop owner says them, each with its icon; a group folds (remembered on this device) */
+const NAV_GROUP = { Sales: ['Sell', 'receipt'], Purchase: ['Buy', 'cart'], Inventory: ['Stock', 'box'], Contacts: ['Customers', 'people'], Accounts: ['Money', 'wallet'], Reports: ['Reports', 'chart'], Settings: ['Settings', 'gear'], 'For you': ['For you', 'star'] };
+const navShut = () => { try { return new Set(JSON.parse(storeGet('st:navshut') || '[]')); } catch (e) { return new Set(); } };
 function navHtml() {
   const groups = NAV.map(([g, all]) => [g, all.filter(([h]) => onMenu(h) && seen(h))]);
   const fold = simple() && !myUi().screens && jobOf() === 'all';
-  const block = (list) => list.filter(([, it]) => it.length).map(([g, it]) => `${g ? `<div class="nav-group">${g}</div>` : ''}${it.map(([h, t]) => `<a href="#/${h}" data-h="${h}">${t}</a>`).join('')}`).join('');
-  const withTop = (html) => { const i = html.indexOf('<div class="nav-group">'); return i < 0 ? html + top : html.slice(0, i) + top + html.slice(i); };
-  const fy = forYou(), top = fy.length >= 2 ? `<div class="nav-group">For you</div>${fy.map(([h, t]) => `<a href="#/${h}" data-h="${h}">${t}</a>`).join('')}` : '';
+  const here = location.hash.replace(/^#\/?/, '').split('?')[0], shut = navShut();
+  const link = ([h, t]) => (h === 'dashboard' ? `<a href="#/${h}" data-h="${h}" class="navtop">${icon('home')}<span>Home</span></a>` : `<a href="#/${h}" data-h="${h}"><span>${t}</span><b class="ncount" hidden></b></a>`);
+  const block = (list) => list.filter(([, it]) => it.length).map(([g, it]) => {
+    if (!g) return it.map(link).join('');
+    const [name, ic] = NAV_GROUP[g] || [g, 'grid'], open = !shut.has(g) || it.some(([h]) => h === here);
+    return `<details class="navg" data-g="${esc(g)}" ${open ? 'open' : ''}><summary>${icon(ic)}<span>${name}</span><b class="ncount" hidden></b></summary>${it.map(link).join('')}</details>`;
+  }).join('');
+  const withTop = (html) => { const i = html.indexOf('<details class="navg"'); return i < 0 ? html + top : html.slice(0, i) + top + html.slice(i); };
+  const fy = forYou(), top = fy.length >= 2 ? block([['For you', fy]]) : '';
   if (!fold) return withTop(block(groups));
   const extra = (h) => EXTRA.has(h) && modState(h) !== true;      // a module the owner switched on stays in the main menu
   const main = groups.map(([g, it]) => [g, it.filter(([h]) => !extra(h))]), more = groups.map(([g, it]) => [g, it.filter(([h]) => extra(h))]);
   const n = more.reduce((k, [, it]) => k + it.length, 0);
   if (!n) return withTop(block(groups));
-  const here = location.hash.replace(/^#\/?/, '').split('?')[0];
   let open = EXTRA.has(here);
   try { open = open || localStorage.getItem('st:navmore') === '1'; } catch (e) { /* storage off */ }
   return withTop(block(main)) + `<details class="nav-more" id="navmore" ${open ? 'open' : ''}><summary>More features <span>${n}</span></summary>${block(more)}</details>`;
@@ -796,7 +841,7 @@ function navHtml() {
 /* Hide amounts: blurs totals and money columns on this device, for a counter screen customers can see */
 function hideAmounts(on) {
   document.body.classList.toggle('hide-amt', on);
-  const b = $('#hideamt'); if (b) { b.setAttribute('aria-pressed', String(on)); $('span', b).textContent = on ? 'Show' : 'Hide'; }
+  for (const b of $$('#hideamt, #hideamt2')) { b.setAttribute('aria-pressed', String(on)); b.innerHTML = `${icon(on ? 'eye' : 'eyeoff')}<span>${on ? 'Show ₹' : 'Hide ₹'}</span>`; hindi(b); }
 }
 const storeGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const storeSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* storage off */ } };
@@ -847,7 +892,7 @@ const isDark = () => document.documentElement.dataset.theme === 'dark' || (!docu
 function toggleTheme() {
   const t = isDark() ? 'light' : 'dark';
   document.documentElement.dataset.theme = t; storeSet('st:theme', t);
-  const b = $('#themebtn'); if (b) { b.textContent = t === 'dark' ? '☀' : '☾'; b.title = t === 'dark' ? 'Light mode' : 'Dark mode'; hindi(b); }
+  const b = $('#themebtn'); if (b) { b.innerHTML = icon(t === 'dark' ? 'sun' : 'moon'); b.title = t === 'dark' ? 'Light mode' : 'Dark mode'; b.setAttribute('aria-label', b.title); hindi(b); }
 }
 const switchLang = () => { storeSet('st:lang', LANG === 'hi' ? 'en' : 'hi'); location.reload(); };
 function shell() {
@@ -855,20 +900,21 @@ function shell() {
   const news = NEW_MENU.filter(([, , a, h]) => ME.can[a] && onMenu(h) && (h !== 'gate/in' || !onMenu('purchase/BILL')));
   $('#app').innerHTML = `<div class="shell">
     <nav class="side" id="side">
-      <div class="brand"><i>&#x2197;</i><span>SmartTrader<small>${esc(ME.org.name)}</small></span></div>
+      <div class="brand">${shopMark()}<span>${esc(ME.org.name)}<small>SmartTrader</small></span></div>
       ${navHtml()}
       <div class="side-foot"><div class="muted">${esc(ME.user.name)} &middot; ${esc(ME.user.role)}${onMenu('settings') ? '' : ' &middot; <a href="#/settings">My account</a>'}</div>
-        ${ME.can.settings ? '<a class="refer-link-side" href="#/refer">🎁 Refer &amp; earn</a>' : ''}
+        <div class="side-tools"><button class="btn sm tl" id="hideamt2" type="button" aria-pressed="false"></button><button class="btn sm" id="langbtn2" type="button" data-keep lang="${LANG === 'hi' ? 'en' : 'hi'}">${LANG === 'hi' ? 'Show in English' : 'हिंदी में देखें'}</button></div>
+        ${ME.can.settings ? `<a class="refer-link-side" href="#/refer">${icon('gift')}<span>Refer &amp; earn</span></a>` : ''}
         <button class="btn sm" id="install" hidden>Install app</button><a class="btn sm" href="https://wa.me/919068446139?text=${encodeURIComponent('Hi, I need help with SmartTrader ERP')}" target="_blank" rel="noopener" title="WhatsApp support: +91 90684 46139">Help</a><button class="btn sm" id="logout">Sign out</button></div>
     </nav>
     <div class="main">
       <header class="top">
-        <button class="btn sm burger" id="burger" aria-label="Menu">&#9776;</button>
-        <strong class="orgname">${esc(ME.org.name)}</strong>
+        <button class="btn sm burger" id="burger" aria-label="Menu">${icon('menu')}</button>
+        <a class="shopname" href="#/dashboard">${ME.org.print && ME.org.print.logo ? shopMark() : ''}<strong class="orgname">${esc(ME.org.name)}</strong></a>
         <a class="btn sm outbox" id="outbox" href="#/outbox" hidden title="Saved without internet, waiting to be sent"></a>
-        <button class="btn sm hideamt" id="hideamt" type="button" title="Hide amounts on screen (for when customers can see it)" aria-pressed="false">₹<span>Hide</span></button>
-        <button class="btn sm themebtn" id="themebtn" type="button" title="${isDark() ? 'Light mode' : 'Dark mode'}">${isDark() ? '☀' : '☾'}</button>
-        <button class="btn sm" id="langbtn" type="button" title="${LANG === 'hi' ? 'Show the app in English' : 'ऐप हिंदी में देखें'}" lang="${LANG === 'hi' ? 'en' : 'hi'}">${LANG === 'hi' ? 'EN' : 'हिं'}</button>
+        <button class="btn sm hideamt tl" id="hideamt" type="button" title="Hide amounts on screen (for when customers can see it)" aria-pressed="false"></button>
+        <button class="btn sm themebtn" id="themebtn" type="button" title="${isDark() ? 'Light mode' : 'Dark mode'}" aria-label="${isDark() ? 'Light mode' : 'Dark mode'}">${icon(isDark() ? 'sun' : 'moon')}</button>
+        <button class="btn sm langbtn" id="langbtn" type="button" data-keep title="${LANG === 'hi' ? 'Show the app in English' : 'ऐप हिंदी में देखें'}" lang="${LANG === 'hi' ? 'en' : 'hi'}">${LANG === 'hi' ? 'English' : 'हिंदी'}</button>
         <div class="gsearch"><input id="gq" type="search" placeholder="Search items, customers, bills…" autocomplete="off" aria-label="Search" enterkeyhint="search">
           <div class="gres" id="gres" hidden></div></div>
         <button class="btn sm cmdbtn hide-sm" id="cmdbtn" type="button" title="Go to or do anything (Ctrl K)">${icon('grid')}<kbd>Ctrl K</kbd></button>
@@ -882,10 +928,14 @@ function shell() {
     </div></div><div class="scrim" id="scrim"></div>
     <nav class="bnav" id="bnav" aria-label="Main">${bnavItems().map(([h, t, ic, act]) => `<a href="${h ? '#/' + h : '#'}" ${act ? `data-bn="${act}"` : `data-h="${h}"`}>${icon(ic)}<span>${t}</span></a>`).join('')}</nav>`;
   hideAmounts(storeGet('st:hideamt') === '1');
-  $('#langbtn').onclick = switchLang;
+  $('#langbtn').onclick = switchLang; $('#langbtn2').onclick = switchLang;
   if ($('#demosignup')) $('#demosignup').onclick = async () => { await POST('/api/auth/logout').catch(() => {}); await offClear(); ME = null; remember(false); location.hash = '#signup'; renderAuth('signup'); };
   $('#themebtn').onclick = toggleTheme;
-  $('#hideamt').onclick = () => { const on = !document.body.classList.contains('hide-amt'); hideAmounts(on); storeSet('st:hideamt', on ? '1' : '0'); };
+  $('#hideamt').onclick = $('#hideamt2').onclick = () => { const on = !document.body.classList.contains('hide-amt'); hideAmounts(on); storeSet('st:hideamt', on ? '1' : '0'); };
+  $('#side').addEventListener('toggle', (e) => {
+    const d = e.target; if (!d.matches || !d.matches('details.navg')) return;
+    const s = navShut(); if (d.open) s.delete(d.dataset.g); else s.add(d.dataset.g); storeSet('st:navshut', JSON.stringify([...s]));
+  }, true);
   $('#burger').onclick = () => menu(!$('#side').classList.contains('open'));
   if ($('#navmore')) $('#navmore').addEventListener('toggle', (e) => { try { localStorage.setItem('st:navmore', e.target.open ? '1' : '0'); } catch (err) { /* storage off */ } });
   $('#scrim').onclick = () => menu(false);
@@ -940,6 +990,27 @@ async function refreshBell() {
     return `<a class="t-${tone}" href="${href}"><i></i><span>${esc(text(r.n, r))}${r.value ? ` <b>${inr0(r.value)}</b>` : ''}</span><em>${cta} ›</em></a>`;
   }).join('') : '<p class="muted small" style="padding:8px 12px">Nothing pending. All good ✓</p>');
   bellAt = Date.now();
+  navCounts(rows);
+}
+/* the same list as counts in the menu, on the screen that does the job (red for late money and missed dates) */
+const NAV_COUNT = { overdue: ['reminders', 'sales/INV'], promises: ['vaade', 'reminders'], disputed: ['reminders'], low_stock: ['items', 'stock'], approve: ['purchase/PO'], bills_due: ['payments'],
+  to_deliver: ['pending'], to_pack: ['dispatch'], to_ship: ['dispatch'], jobs_ready: ['jobs'], jobs_late: ['jobs'], wa_asks: ['wa-inbox'], at_gate: ['receive', 'gate/in'], in_transit: ['receive'],
+  claims: ['claims'], expired: ['expiry'], expiring: ['expiry'], recurring: ['recurring'], recurring_send: ['recurring'], salary_due: ['staff'], tds_due: ['tds'], put_away: ['bins'] };
+function navCounts(rows) {
+  const side = $('#side'); if (!side) return;
+  const n = new Map(), late = new Set();
+  for (const r of rows) {
+    const h = (NAV_COUNT[r.key] || []).find((x) => $(`a[data-h="${x}"]`, side)); if (!h) continue;
+    n.set(h, (n.get(h) || 0) + (+r.n || 1)); if (TODAY[r.key][0] === 'red') late.add(h);
+  }
+  for (const a of $$('a[data-h]', side)) {
+    const b = $('.ncount', a), v = n.get(a.dataset.h) || 0; if (!b) continue;
+    b.hidden = !v; b.textContent = v > 99 ? '99+' : String(v); b.classList.toggle('late', late.has(a.dataset.h));
+  }
+  for (const g of $$('details.navg', side)) {
+    const b = $(':scope > summary .ncount', g), v = $$('a .ncount:not([hidden])', g).reduce((t, x) => t + (parseInt(x.textContent, 10) || 0), 0);
+    b.hidden = !v; b.textContent = v > 99 ? '99+' : String(v); b.classList.toggle('late', !!$('a .ncount.late:not([hidden])', g));
+  }
 }
 /* A dropdown hangs from its button's right edge; on a phone the bell and "More" sit far from the right, so a
    menu opened there ran off the left side of the screen. It is moved back onto the screen, and kept above
@@ -973,7 +1044,7 @@ document.addEventListener('click', (e) => {
   const nm = $('#newmenu'); if (nm && !e.target.closest('.newmenu')) nm.hidden = true;
   const gr = $('#gres'); if (gr && !e.target.closest('.gsearch')) gr.hidden = true;
   const bm = $('#bellmenu'); if (bm && !e.target.closest('.bellbox')) bm.hidden = true;
-  $$('.more-menu[open]').forEach((d) => { if (!d.contains(e.target) || e.target.closest('.menu')) d.removeAttribute('open'); });
+  $$('.more-menu[open]').forEach((d) => { if (!d.contains(e.target) || (e.target.closest('.menu') && !e.target.closest('.mcols'))) d.removeAttribute('open'); });
 });
 document.addEventListener('keydown', (e) => {
   if (e.key === '/' && !e.target.closest('input,textarea,select') && $('#gq')) { e.preventDefault(); $('#gq').focus(); }
@@ -1178,30 +1249,30 @@ const DASH_TEMPLATES = {
    one. Each pack switches modules on (the rest off), picks the dashboard and what a new item starts with. Everything stays
    changeable, module by module, and each role / user can still get its own menu. */
 const PACKS = [
-  { k: 'kirana', t: 'Kirana / general store', hi: 'किराना / जनरल स्टोर', ico: '🛒', about: 'Fast counter billing, credit ledger, loyalty, WhatsApp rate list',
+  { k: 'kirana', t: 'Kirana / general store', hi: 'किराना / जनरल स्टोर', ico: 'cart', about: 'Fast counter billing, credit ledger, loyalty, WhatsApp rate list',
     on: ['pos', 'khata', 'loyalty', 'shop', 'staff'], dash: 'retail', defs: { unit: 'Pcs' }, tips: [['pos', 'Quick Bill with barcode and voice'], ['reminders', 'Collections'], ['shop', 'Online catalogue on WhatsApp']] },
-  { k: 'wholesale', t: 'Wholesale / distributor', hi: 'होलसेल / डिस्ट्रीब्यूटर', ico: '🚚', about: 'Orders → delivery → bill, party rates, collections, godown bins',
+  { k: 'wholesale', t: 'Wholesale / distributor', hi: 'होलसेल / डिस्ट्रीब्यूटर', ico: 'truck', about: 'Orders → delivery → bill, party rates, collections, godown bins',
     on: ['orders', 'quotes', 'procure', 'khata', 'wms', 'staff'], dash: 'wholesale', defs: {}, tips: [['parties', 'Wholesale price lists for customers'], ['reminders', 'Collections'], ['dispatch', 'Dispatch Desk']] },
-  { k: 'clothing', t: 'Clothing / footwear / boutique', hi: 'कपड़ा / जूते / बुटीक', ico: '👗', about: 'Sizes & colours with QR labels, counter billing, loyalty, exchanges',
+  { k: 'clothing', t: 'Clothing / footwear / boutique', hi: 'कपड़ा / जूते / बुटीक', ico: 'shirt', about: 'Sizes & colours with QR labels, counter billing, loyalty, exchanges',
     on: ['pos', 'khata', 'loyalty', 'shop', 'staff'], dash: 'retail', defs: { unit: 'Pcs', gst_rate: 5 }, tips: [['items?variants=1', 'Add sizes & colours'], ['pos', 'Quick Bill with scan'], ['loyalty', 'Loyalty points']] },
-  { k: 'online', t: 'Online seller (Instagram / WhatsApp)', hi: 'ऑनलाइन सेलर', ico: '📦', about: 'Orders, COD confirm, scan-to-pack, courier label, tracking, RTO',
+  { k: 'online', t: 'Online seller (Instagram / WhatsApp)', hi: 'ऑनलाइन सेलर', ico: 'box', about: 'Orders, COD confirm, scan-to-pack, courier label, tracking, RTO',
     on: ['orders', 'khata', 'shop', 'channels'], dash: 'retail', defs: { unit: 'Pcs' }, workflow: { dispatch: true, confirm_cod: true, default_pay: 'cod' },
     tips: [['settings/workflow', 'Set up orders & dispatch'], ['items?variants=1', 'Add sizes & colours'], ['dispatch', 'Dispatch Desk']] },
-  { k: 'pharmacy', t: 'Medical / pharmacy', hi: 'मेडिकल / फार्मेसी', ico: '💊', about: 'Batch & expiry (first to expire goes first), strips & boxes, counter billing',
+  { k: 'pharmacy', t: 'Medical / pharmacy', hi: 'मेडिकल / फार्मेसी', ico: 'pill', about: 'Batch & expiry (first to expire goes first), strips & boxes, counter billing',
     on: ['pos', 'khata', 'batch', 'procure', 'staff'], dash: 'inventory', defs: { track_batch: true }, tips: [['expiry', 'Batch and expiry'], ['pos', 'Quick Bill'], ['reminders', 'Collections']] },
-  { k: 'electronics', t: 'Mobile / electronics shop', hi: 'मोबाइल / इलेक्ट्रॉनिक्स', ico: '📱', about: 'IMEI / serial with warranty lookup, repair job cards, EMI-style khata',
+  { k: 'electronics', t: 'Mobile / electronics shop', hi: 'मोबाइल / इलेक्ट्रॉनिक्स', ico: 'mobile', about: 'IMEI / serial with warranty lookup, repair job cards, EMI-style khata',
     on: ['pos', 'khata', 'serial', 'jobs', 'loyalty'], dash: 'retail', defs: { track_serial: true, gst_rate: 18 }, tips: [['serials', 'Serial / IMEI lookup'], ['jobs', 'Repair job cards'], ['pos', 'Quick Bill']] },
-  { k: 'repair', t: 'Repair & service centre', hi: 'रिपेयर / सर्विस सेंटर', ico: '🔧', about: 'Job cards for phones, AC, bikes, computers: status, WhatsApp updates, bill',
+  { k: 'repair', t: 'Repair & service centre', hi: 'रिपेयर / सर्विस सेंटर', ico: 'wrench', about: 'Job cards for phones, AC, bikes, computers: status, WhatsApp updates, bill',
     on: ['jobs', 'pos', 'khata', 'serial'], dash: 'retail', defs: {}, tips: [['jobs?new=1', 'Open a job card'], ['jobs', 'Job board'], ['reminders', 'Collections']] },
-  { k: 'hardware', t: 'Hardware / building material / sanitary', hi: 'हार्डवेयर / बिल्डिंग मटेरियल', ico: '🧱', about: 'Box / bag / piece units, quotations, site deliveries, contractor khata',
+  { k: 'hardware', t: 'Hardware / building material / sanitary', hi: 'हार्डवेयर / बिल्डिंग मटेरियल', ico: 'bricks', about: 'Box / bag / piece units, quotations, site deliveries, contractor khata',
     on: ['orders', 'quotes', 'khata', 'procure'], dash: 'wholesale', defs: {}, tips: [['items', 'Give items a second unit (Box / Bag)'], ['sales/QUOTE', 'Quotations'], ['vaade', 'Payment promises']] },
-  { k: 'restaurant', t: 'Restaurant / cafe / dhaba', hi: 'रेस्टोरेंट / कैफ़े / ढाबा', ico: '🍽️', about: 'Tables, KOT to kitchen, quick bills, staff salary',
+  { k: 'restaurant', t: 'Restaurant / cafe / dhaba', hi: 'रेस्टोरेंट / कैफ़े / ढाबा', ico: 'utensils', about: 'Tables, KOT to kitchen, quick bills, staff salary',
     on: ['restaurant', 'pos', 'khata', 'staff', 'loyalty'], dash: 'retail', defs: { unit: 'Plate', gst_rate: 5 }, tips: [['tables', 'Tables and KOT'], ['pos', 'Quick Bill'], ['loyalty', 'Loyalty points']] },
-  { k: 'maker', t: 'Manufacturer / workshop', hi: 'मैन्युफैक्चरर / वर्कशॉप', ico: '🏭', about: 'Recipe / BOM production, purchase orders, orders → dispatch, stock bins',
+  { k: 'maker', t: 'Manufacturer / workshop', hi: 'मैन्युफैक्चरर / वर्कशॉप', ico: 'factory', about: 'Recipe / BOM production, purchase orders, orders → dispatch, stock bins',
     on: ['mfg', 'procure', 'orders', 'quotes', 'wms', 'staff', 'books'], dash: 'inventory', defs: {}, tips: [['production', 'Production (recipe / BOM)'], ['purchase/PO', 'Purchase orders'], ['stock-ageing', 'Stock ageing']] },
-  { k: 'services', t: 'Services / agency / professional', hi: 'सर्विस / एजेंसी', ico: '💼', about: 'Quotations, recurring bills (AMC, retainers), receipts, TDS',
+  { k: 'services', t: 'Services / agency / professional', hi: 'सर्विस / एजेंसी', ico: 'briefcase', about: 'Quotations, recurring bills (AMC, retainers), receipts, TDS',
     on: ['quotes', 'recurring', 'khata', 'books'], dash: 'finance', defs: {}, tips: [['sales/QUOTE', 'Quotations'], ['recurring', 'Recurring bills'], ['reminders', 'Collections']] },
-  { k: 'export', t: 'Exporter', hi: 'एक्सपोर्टर', ico: '🌍', about: 'Foreign-currency invoices, LUT, shipping bills, orders and purchase',
+  { k: 'export', t: 'Exporter', hi: 'एक्सपोर्टर', ico: 'globe', about: 'Foreign-currency invoices, LUT, shipping bills, orders and purchase',
     on: ['quotes', 'orders', 'procure', 'books'], dash: 'finance', defs: {}, tips: [['parties', 'Customers abroad: state "Other Country"'], ['gstr', 'GST returns'], ['cash', 'Cash Forecast']] },
 ];
 const packModules = (p) => Object.fromEntries(MODULES.map(([k]) => [k, p.on.includes(k)]));
@@ -1218,6 +1289,31 @@ async function applyPack(p, { dash = true } = {}) {
 const JOB_TEMPLATE = { all: 'owner', counter: 'retail', store: 'inventory', accounts: 'finance', sales: 'sales', gate: 'inventory', waiter: 'retail' };
 const greet = () => { const h = new Date(Date.now() + 5.5 * 3600e3).getUTCHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 const pct = (a, b) => (b ? Math.round((a - b) / Math.abs(b) * 1000) / 10 : null);
+const isoAdd = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+/* money the Indian way: the big number in full (₹1,44,620), a tile in lakh / crore, a bar label in k / L */
+const bigInr = (n) => `${n < 0 ? '−' : ''}<small>₹</small>${Math.abs(Math.round(n || 0)).toLocaleString('en-IN')}`;
+const shortInr = (n) => {
+  const a = Math.abs(n || 0), s = n < 0 ? '−' : '', hi = LANG === 'hi';
+  if (a >= 1e7) return `${s}<small>₹</small>${(a / 1e7).toFixed(2)} ${hi ? 'करोड़' : 'Cr'}`;
+  if (a >= 1e5) return `${s}<small>₹</small>${(a / 1e5).toFixed(a >= 1e6 ? 1 : 2)} ${hi ? 'लाख' : 'lakh'}`;
+  return `${s}<small>₹</small>${Math.round(a).toLocaleString('en-IN')}`;
+};
+const kInr = (n) => { const a = Math.abs(n || 0); return a >= 1e5 ? `₹${(a / 1e5).toFixed(1)}L` : a >= 1e3 ? `₹${(a / 1e3).toFixed(a >= 1e4 ? 0 : 1)}k` : a ? `₹${Math.round(a)}` : ''; };
+/* a person or item without a photo: two letters on a colour of their own (the same name always gets the same colour) */
+const AV = ['#0b7a43', '#8a5300', '#6b3f8c', '#1d5f99', '#a63c32', '#3d6656', '#7a5a00', '#4f558f'];
+const initials = (n) => String(n || '?').replace(/\(.*?\)/g, ' ').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase() || '?';
+const avatar = (name, cls = '') => { let h = 0; for (const ch of String(name || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return `<span class="av ${cls}" style="background:${AV[h % AV.length]}" aria-hidden="true" data-keep>${esc(initials(name))}</span>`; };
+/* festival look (Home ⋯): a toran over Home from five days before Diwali, Holi or Eid to the day after; off unless chosen */
+const FESTS = [['diwali', 'Diwali', 'दिवाली', '2026-11-08'], ['eid', 'Eid', 'ईद', '2027-03-10'], ['holi', 'Holi', 'होली', '2027-03-22'], ['eid', 'Eid', 'ईद', '2027-05-17'],
+  ['diwali', 'Diwali', 'दिवाली', '2027-10-29'], ['eid', 'Eid', 'ईद', '2028-02-27'], ['holi', 'Holi', 'होली', '2028-03-11'], ['eid', 'Eid', 'ईद', '2028-05-05'], ['diwali', 'Diwali', 'दिवाली', '2028-10-17']];
+const festiveOn = () => storeGet('st:festive') === '1';
+const festNow = () => { const t = Date.parse(ME.today); return FESTS.find((f) => { const x = Date.parse(f[3]); return t >= x - 5 * 864e5 && t <= x + 864e5; }); };
+const festNext = () => FESTS.filter((f) => f[3] >= ME.today).sort((a, b) => a[3].localeCompare(b[3]))[0];
+const TORAN = {
+  diwali: '<svg class="toran" width="100%" height="34" aria-hidden="true"><defs><pattern id="torp" width="44" height="34" patternUnits="userSpaceOnUse"><path d="M0 3q22 10 44 0" fill="none" stroke="#8a5300" stroke-width="1.2"/><circle cx="7" cy="5.5" r="3.4" fill="#f5a524"/><circle cx="15" cy="7.6" r="3.4" fill="#ea7a00"/><circle cx="29" cy="7.6" r="3.4" fill="#f5a524"/><circle cx="37" cy="5.5" r="3.4" fill="#ea7a00"/><path d="M22 8.5q-5.5 9 0 21 5.5-12 0-21z" fill="#0f9d58"/><path d="M22 11v16" stroke="#0b7a43" stroke-width=".8"/></pattern></defs><rect width="100%" height="34" fill="url(#torp)"/></svg>',
+  holi: '<svg class="toran" width="100%" height="34" aria-hidden="true"><defs><pattern id="torp" width="56" height="34" patternUnits="userSpaceOnUse"><g opacity=".85"><circle cx="7" cy="9" r="4.5" fill="#e6457a"/><circle cx="21" cy="23" r="5.5" fill="#f5a524"/><circle cx="35" cy="8" r="3.8" fill="#1d9bd1"/><circle cx="46" cy="22" r="4.2" fill="#0f9d58"/><circle cx="12" cy="28" r="2.2" fill="#7a3e9d"/><circle cx="28" cy="14" r="1.8" fill="#e6457a"/><circle cx="52" cy="6" r="2" fill="#f5a524"/></g></pattern></defs><rect width="100%" height="34" fill="url(#torp)"/></svg>',
+  eid: '<svg class="toran" width="100%" height="34" aria-hidden="true"><defs><pattern id="torp" width="48" height="34" patternUnits="userSpaceOnUse"><path d="M0 3q24 9 48 0" fill="none" stroke="#8a5300" stroke-width="1.2"/><path d="M24 7.5v5" stroke="#8a5300" stroke-width="1"/><path d="M26.5 13a6.5 6.5 0 1 0 0 11.5 5.2 5.2 0 1 1 0-11.5z" fill="#c99a1a"/><path d="M9 7l1.2 2.5 2.7.4-2 1.9.5 2.7L9 13.2l-2.4 1.3.5-2.7-2-1.9 2.7-.4z" fill="#0f9d58"/><path d="M39 7l1.2 2.5 2.7.4-2 1.9.5 2.7-2.4-1.3-2.4 1.3.5-2.7-2-1.9 2.7-.4z" fill="#0f9d58"/></pattern></defs><rect width="100%" height="34" fill="url(#torp)"/></svg>',
+};
 function spark(values, cls = '') {
   if (!values || values.length < 2) return '';
   const W = 120, H = 32, max = Math.max(...values, 0), min = Math.min(...values, 0), span = max - min || 1;
@@ -1304,14 +1400,14 @@ route(/^dashboard$/, async (el, m, q) => {
     }
     if (L.dashboards.length || !L.can_share || storeGet(bizKey) === 'skip') return '';
     return `<div class="panel bizpick"><div><h2>What kind of business do you run?</h2><p class="muted">Your menu, tools, dashboard and new-item settings are set for it. Change anything later in Settings → Business type &amp; menu.</p></div>
-      <div class="bizchips">${PACKS.map((p) => `<button type="button" class="chip" data-biz="${p.k}">${p.ico} ${esc(p.t)}</button>`).join('')}<button type="button" class="chip ghost" data-biz="skip">Skip</button></div></div>`;
+      <div class="bizchips">${PACKS.map((p) => `<button type="button" class="chip" data-biz="${p.k}">${icon(p.ico)}${esc(p.t)}</button>`).join('')}<button type="button" class="chip ghost" data-biz="skip">Skip</button></div></div>`;
   };
   // Dukaan Doctor: asked once per visit to the dashboard; the dashboard redraws often, the answer is reused
   let doctor = null;
   const doctorDraw = () => {
     const box = $('#doctor'); if (!box || !doctor) return;
     if (!doctor.length) { box.innerHTML = ''; return; }
-    box.innerHTML = `<section class="panel doctor" aria-label="Dukaan Doctor"><h2>&#129658; Dukaan Doctor <span class="muted small">${doctor.length} thing${doctor.length === 1 ? '' : 's'} to look at</span></h2>
+    box.innerHTML = `<section class="panel doctor" aria-label="Dukaan Doctor"><h2>${icon('pulse')} Dukaan Doctor <span class="muted small">${doctor.length} thing${doctor.length === 1 ? '' : 's'} to look at</span></h2>
       <ul>${doctor.map((f) => `<li class="dx ${f.level}"><div><b>${esc(f.title)}</b><small class="muted">${esc(f.detail)}</small></div><a class="btn sm ${f.level === 'high' ? 'primary' : ''}" href="#/${esc(f.href)}">${esc(f.action)}</a></li>`).join('')}</ul></section>`;
   };
   const doctorFill = () => {
@@ -1353,18 +1449,31 @@ route(/^dashboard$/, async (el, m, q) => {
     if (e.target.closest('[data-biz-off]')) { storeSet(bizKey + ':tips', 'off'); e.target.closest('.biztips').remove(); }
   };
   const widgets = () => (editing ? draft.widgets : cur.layout.widgets).filter((x) => meta[x.w]);
+  /* Home: money first. The money to come in (and the late part) leads, then sales, profit, what is owed to suppliers
+     and cash, four everyday actions, today's tasks and the last eight weeks. The chosen dashboard's other widgets follow
+     under it, without repeating what the top already shows. */
+  const HOME_IDS = ['sales_today', 'receivables', 'customer_dues', 'sales_period', 'profit', 'payables', 'cash_flow', 'cash_balance'];
+  const HOME_HIDES = new Set(['today_tasks', 'sales_today', 'receivables', 'customer_dues', 'sales_period', 'profit', 'payables', 'cash_flow', 'sales_trend']);
+  const hi = LANG === 'hi';
+  let weeks = null, loaded = false;
   const load = async () => {
-    const list = widgets(), ids = [...new Set(list.filter((x) => !meta[x.w].client).map((x) => x.w))];
+    const list = widgets(), home = !editing;
+    const ids = [...new Set([...list.filter((x) => !meta[x.w].client).map((x) => x.w), ...(home ? HOME_IDS.filter((w) => meta[w]) : [])])];
     data = {};
     const wq = `/api/dash/widgets?ids=${ids.join(',')}&range=${encodeURIComponent(range)}`;
     try { localStorage.setItem('st:dashq', wq); } catch (e) { /* storage off */ }
     const tasks = [ids.length ? GET(wq).then((r) => { data = r.widgets; extra.period = r.period; }) : Promise.resolve()];
-    if (list.some((x) => x.w === 'today_tasks')) {
+    if (home || list.some((x) => x.w === 'today_tasks')) {
       tasks.push(Promise.all([GET('/api/today').catch(() => null), ME.view && ME.view.khata === false ? null : GET('/api/vaade/summary').catch(() => null)])
         .then(([td, vs]) => { extra.today = (todayCard(td) + vaadaCard(vs)) || ''; }));
     }
+    const wk = ['sales_trend', 'cash_flow'].filter((w) => meta[w]);
+    if (home && wk.length && !weeks) {
+      tasks.push(GET(`/api/dash/widgets?ids=${wk.join(',')}&range=custom&from=${isoAdd(ME.today, -55)}&to=${ME.today}`).then((r) => { weeks = r.widgets; }).catch(() => { weeks = {}; }));
+    }
     await Promise.all(tasks);
     for (const x of list) if (meta[x.w].client) data[x.w] = { kind: meta[x.w].client };
+    loaded = true;
   };
   const card = (x, i) => {
     const w = meta[x.w];
@@ -1375,26 +1484,117 @@ route(/^dashboard$/, async (el, m, q) => {
           <button type="button" class="btn sm danger" data-rm aria-label="Remove ${esc(w.label)}">×</button></span>` : ''}</header>
       <div class="wbody">${widgetBody(w, data[x.w], extra)}</div></section>`;
   };
+  const ok = (w) => (data[w] && !['denied', 'error'].includes(data[w].kind) ? data[w] : null);
+  const skel = '<div class="wskel" aria-hidden="true"><i></i><i></i><i></i></div>';
+  const hero = () => {
+    if (!loaded) return meta.receivables ? `<section class="hero">${skel}</section>` : '';
+    const rv = ok('receivables'), cd = ok('customer_dues');
+    if (!rv) return '';
+    const who = cd ? cd.rows.filter((r) => r.value > 0).slice(0, 3) : [];
+    return `<section class="hero" aria-label="To receive">
+      <div class="hl"><span>To receive from customers</span><a href="#/reports/ageing">See all ›</a></div>
+      <a class="hv" href="#/reports/ageing">${bigInr(rv.value)}</a>
+      ${rv.late_n ? `<div class="hlate"><i></i>${hi ? `${inr0(rv.late)} लेट, ${rv.late_n} बिल` : `${inr0(rv.late)} late on ${rv.late_n} bill${rv.late_n === 1 ? '' : 's'}`}</div>`
+        : `<div class="hok">${rv.value ? 'Nothing is late' : 'Every bill is paid'}</div>`}
+      ${who.length ? `<ul class="who">${who.map((r) => `<li><a href="#/${esc(r.href)}">${avatar(r.label)}<span class="wn"><b>${esc(r.label)}</b><small class="${r.warn ? 'late' : ''}">${esc(r.note)}</small></span><span class="num">${inr0(r.value)}</span></a></li>`).join('')}</ul>` : ''}
+      <div class="hrow">${rv.value && onMenu('reminders') && seen('reminders') ? `<a class="btn ${rv.late_n ? 'act' : 'primary'}" href="#/reminders">${icon('send')}<span>Send reminders</span></a>` : ''}
+        ${ME.can.finance && seen('receipts') ? `<a class="btn" href="#/receipts?new=1">${icon('in')}<span>Money received</span></a>` : ''}</div></section>`;
+  };
+  const tiles = () => {
+    const want = ['sales_period', 'profit', 'payables', 'cash_flow'].filter((w) => meta[w]);
+    if (!want.length) return '';
+    if (!loaded) return `<div class="tiles">${want.map(() => `<div class="tile">${skel}</div>`).join('')}</div>`;
+    const sp = ok('sales_period'), pf = ok('profit'), pay = ok('payables'), cf = ok('cash_flow'), cb = ok('cash_balance');
+    const per = extra.period ? (L.ranges[extra.period.key] || '') : '';
+    const chg = (k) => { if (!k || !k.prev) return ''; const c = pct(k.value, k.prev); return c === null ? '' : `<span class="${c >= 0 ? 'up' : 'down'}">${c >= 0 ? '▲' : '▼'} ${Math.abs(c)}%</span>`; };
+    const tile = (href, label, v, sub, top = '') => `<a class="tile" href="#/${href}" title="${esc(inr0(v))}"><span class="tl2"><span>${label}</span>${top}</span><span class="tv">${shortInr(v)}</span><span class="ts">${sub}</span></a>`;
+    const sum = (x) => x.reduce((t, v) => t + v, 0);
+    const margin = pf && /margin (-?[\d.]+)%/.exec(pf.sub || '');
+    const list = [
+      sp && tile('reports/register?type=INV', 'Sales', sp.value, `<span>${esc(per)}</span>`, chg(sp)),
+      pf && tile('reports/pnl', 'Profit', pf.value, margin ? (hi ? `मार्जिन ${margin[1]}%` : `${margin[1]}% margin`) : `<span>${esc(per)}</span>`, chg(pf)),
+      pay && tile('reports/ageing?kind=payable', 'To pay suppliers', pay.value, pay.soon ? (hi ? `${inr0(pay.soon)} 7 दिन में देना है` : `${inr0(pay.soon)} due in 7 days`) : '<span>Nothing due this week</span>'),
+      cf ? tile('cash', 'Cash in', sum(cf.series[0].values), hi ? `गया ${inr0(sum(cf.series[1].values))}` : `out ${inr0(sum(cf.series[1].values))}`)
+        : cb && tile('cash', 'Cash in hand', cb.value, `<span>${esc(cb.sub || '')}</span>`),
+    ].filter(Boolean);
+    return list.length ? `<div class="tiles">${list.join('')}</div>` : '';
+  };
+  const actsHtml = () => {
+    const can = (h) => NEW_MENU.some(([x, , a, hh]) => x === h && ME.can[a] && onMenu(hh));
+    const acts = [['new/INV', 'doc', 'Sale'], ['pos', 'bolt', 'Quick bill'], ['receipts?new=1', 'in', 'Payment in'], ['new/BILL', 'cart', 'Purchase']].filter(([h]) => can(h));
+    for (const [h, t, a, hh, ic] of NEW_MENU) { if (acts.length >= 4) break; if (ME.can[a] && onMenu(hh) && !acts.some((x) => x[0] === h)) acts.push([h, ic, t]); }
+    return acts.length ? `<nav class="acts4" aria-label="Quick actions">${acts.map(([h, ic, t]) => `<a href="#/${h}"><span class="c">${icon(ic)}</span><span>${t}</span></a>`).join('')}</nav>` : '';
+  };
+  const weekly = () => {
+    const wk = ['sales_trend', 'cash_flow'].filter((w) => meta[w]);
+    if (!wk.length) return '';
+    if (!weeks) return `<section class="hpanel hweek">${skel}</section>`;
+    const by7 = (v) => Array.from({ length: 8 }, (_, k) => v.slice(Math.max(0, v.length - 7 * (8 - k)), Math.max(0, v.length - 7 * (7 - k))).reduce((t, x) => t + x, 0));
+    const lab = (k) => (k === 7 ? 'This week' : new Date(isoAdd(ME.today, -55 + 7 * k) + 'T00:00:00').toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }));
+    const bars = (sets, cls = '') => {
+      const max = Math.max(1, ...sets.flat());
+      return `<div class="wk ${cls}" style="--n:8">${sets[0].map((_, k) => `<div class="c ${k === 7 ? 'now' : ''}" title="${esc(lab(k))}: ${sets.map((x) => inr0(x[k])).join(' / ')}">${sets.map((x, j) => `<i class="b ${j ? 'o' : ''}" style="height:${(x[k] / max * 100).toFixed(1)}%"></i>`).join('')}<span class="v" style="bottom:calc(${(Math.max(...sets.map((x) => x[k])) / max * 100).toFixed(1)}% + 2px)">${kInr(sets[0][k])}</span></div>`).join('')}</div>
+        <div class="wkx" style="--n:8">${sets[0].map((_, k) => `<span>${lab(k)}</span>`).join('')}</div>`;
+    };
+    let out = '';
+    const st = weeks.sales_trend && weeks.sales_trend.series ? by7(weeks.sales_trend.series[0].values) : null;
+    if (st) out += `<section class="hpanel hweek"><header><h3>Sales by week</h3><a href="#/reports/register?type=INV">Register ›</a></header>
+      <div class="wkl"><span><i></i>${hi ? `इस हफ़्ते <b>${inr0(st[7])}</b>` : `This week <b>${inr0(st[7])}</b>`}</span><span>${hi ? `पिछले हफ़्ते <b>${inr0(st[6])}</b>` : `Last week <b>${inr0(st[6])}</b>`}</span></div>${bars([st])}</section>`;
+    const cf = weeks.cash_flow && weeks.cash_flow.series ? [by7(weeks.cash_flow.series[0].values), by7(weeks.cash_flow.series[1].values)] : null;
+    if (cf) out += `<section class="hpanel hweek"><header><h3>Money in and out by week</h3><a href="#/cash">Cash ›</a></header>
+      <div class="wkl"><span><i></i>${hi ? 'आया' : 'In'}</span><span><i class="o"></i>${hi ? 'गया' : 'Out'}</span></div>${bars(cf, 'wk2')}</section>`;
+    return out;
+  };
+  const setupHtml = () => {
+    const steps = gsSteps(L.setup), pick = bizCard(), isPick = /class="panel bizpick"/.test(pick);
+    if (!steps && !isPick) return pick;
+    const all = (steps || []).length + (isPick ? 1 : 0), done = (steps || []).filter((x) => x[0]).length;
+    return `<details class="setup" ${done <= 1 ? 'open' : ''}><summary><div class="setuprow"><span class="sr-t"><b>Finish setting up your shop</b>
+        <small>${hi ? `${all} में से ${done} पूरे` : `${done} of ${all} done`}</small><span class="sbar"><i style="width:${Math.round(done / all * 100)}%"></i></span></span><span class="chev" aria-hidden="true"></span></div></summary>
+      ${pick}${steps ? getStarted(L.setup) : ''}</details>`;
+  };
+  const hmenu = () => {
+    const nx = festNext();
+    return `<details class="more-menu hmore"><summary class="btn" title="Period, dashboards and festival look" aria-label="More">&#8943;</summary><div class="menu hmenu">
+      <div class="mh">Period</div>${Object.entries(L.ranges).map(([k, t]) => `<button type="button" class="btn" data-range="${k}" aria-pressed="${k === range}">${esc(t)}</button>`).join('')}
+      ${boards.length > 1 || canEdit() ? `<hr><div class="mh">Dashboard below</div>${boards.map((b) => `<button type="button" class="btn" data-board="${b.id}" aria-pressed="${b.id === cur.id}">${esc(b.name)}</button>`).join('')}` : ''}
+      ${canEdit() ? `<button type="button" class="btn" id="dedit">${icon('pen')}<span>Customize</span></button><button type="button" class="btn" data-board="new">${icon('plus')}<span>New dashboard…</span></button>` : ''}
+      <hr><button type="button" class="btn" data-festive aria-pressed="${festiveOn()}"><span>Festival look</span></button>
+      ${nx ? `<div class="mh">${hi ? `अगला: ${nx[2]}, ${fdate(nx[3])}` : `Next: ${nx[1]}, ${fdate(nx[3])}`}</div>` : ''}</div></details>`;
+  };
   const draw = () => {
-    const opts = boards.map((b) => `<option value="${b.id}" ${b.id === cur.id ? 'selected' : ''}>${esc(b.name)}${b.id && !b.mine ? ' (shared)' : ''}${b.id && b.id === L.default_id ? ' ★' : ''}</option>`).join('');
-    const acts = NEW_MENU.filter(([, , a, h]) => ME.can[a] && onMenu(h)).slice(0, 6);
-    const p = extra.period;
-    el.innerHTML = `<div class="dhead">
-        <div class="dgreet"><h1>${greet()}, ${esc(String(ME.user.name || '').split(' ')[0])}</h1><p class="muted">${editing ? 'Arrange your dashboard: add widgets, drag them or use the arrows, pick a width, then save.' : "Here's what's happening in your business."}${p && !editing ? ` <span class="small">${esc(p.label)}: ${fdate(p.from)}${p.from !== p.to ? ' – ' + fdate(p.to) : ''}</span>` : ''}</p></div>
-        <div class="dtools">${editing ? `
+    if (editing) {
+      el.innerHTML = `<div class="dhead">
+        <div class="dgreet"><h1>${esc(draft.name)}</h1><p class="muted">Arrange your dashboard: add widgets, drag them or use the arrows, pick a width, then save.</p></div>
+        <div class="dtools">
           <button type="button" class="btn" id="dadd">+ Add widget</button><button type="button" class="btn" id="dtpl">Templates</button>
           <button type="button" class="btn" id="dundo" ${hist.length ? '' : 'disabled'} title="Undo (Ctrl Z)">Undo</button><button type="button" class="btn" id="dredo" ${fut.length ? '' : 'disabled'} title="Redo">Redo</button>
-          <button type="button" class="btn" id="dreset">Reset</button><span class="spacer"></span><button type="button" class="btn" id="dcancel">Cancel</button><button type="button" class="btn primary" id="dsave">Save</button>`
-          : `<label class="sel"><span class="sr">Dashboard</span><select id="dpick">${opts}<option value="new">+ New dashboard…</option></select></label>
-          <label class="sel"><span class="sr">Period</span><select id="drange">${Object.entries(L.ranges).map(([k, t]) => `<option value="${k}" ${k === range ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
-          ${canEdit() ? '<button type="button" class="btn" id="dedit">Customize</button>' : ''}`}</div></div>
-      ${editing ? `<div class="panel dmeta"><label class="f">Name<input id="dname" maxlength="60" value="${esc(draft.name)}"></label>
+          <button type="button" class="btn" id="dreset">Reset</button><span class="spacer"></span><button type="button" class="btn" id="dcancel">Cancel</button><button type="button" class="btn primary" id="dsave">Save</button></div></div>
+      <div class="panel dmeta"><label class="f">Name<input id="dname" maxlength="60" value="${esc(draft.name)}"></label>
           <label class="f">Opens with<select id="drange2">${Object.entries(L.ranges).map(([k, t]) => `<option value="${k}" ${k === draft.range ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>
           <label class="check"><input type="checkbox" id="ddef" ${draft.is_default ? 'checked' : ''}> Open this dashboard first</label>
           ${L.can_share ? `<label class="check"><input type="checkbox" id="dshare" ${draft.shared ? 'checked' : ''}> Share with everyone in the business <small class="muted">(each person sees only what their role allows)</small></label>` : ''}
-          ${cur.id && cur.mine ? '<span class="spacer"></span><button type="button" class="btn sm" id="ddup">Duplicate</button><button type="button" class="btn sm danger" id="ddel">Delete</button>' : ''}</div>`
-        : `<div id="doctor"></div>${bizCard()}${getStarted(L.setup)}<nav class="qacts" aria-label="Quick actions">${acts.map(([h, t, , , ic]) => `<a href="#/${h}">${icon(ic)}<span>${t}</span></a>`).join('')}</nav>`}
-      <div class="dgrid ${editing ? 'editing' : ''}" id="dgrid">${widgets().map(card).join('') || `<div class="wempty big">${editing ? 'Add widgets from the library, or start from a template.' : 'This dashboard is empty. Press Customize to add widgets.'}</div>`}</div>`;
+          ${cur.id && cur.mine ? '<span class="spacer"></span><button type="button" class="btn sm" id="ddup">Duplicate</button><button type="button" class="btn sm danger" id="ddel">Delete</button>' : ''}</div>
+      <p class="muted small">The money summary at the top of Home stays; these widgets show under it.</p>
+      <div class="dgrid editing" id="dgrid">${widgets().map(card).join('') || '<div class="wempty big">Add widgets from the library, or start from a template.</div>'}</div>`;
+      wire(); return;
+    }
+    const first = esc(String(ME.user.name || '').split(' ')[0]);
+    const hr = new Date(Date.now() + 5.5 * 3600e3).getUTCHours();
+    const hello = hi ? (hr < 12 ? 'सुप्रभात' : hr < 17 ? 'नमस्ते' : 'शुभ संध्या') : greet();
+    const st = ok('sales_today'), nb = st ? parseInt(st.sub, 10) || 0 : 0;
+    const line = !st ? '<span>Here\'s how your shop is doing.</span>' : st.value > 0
+      ? (hi ? `आज अब तक <b>${inr0(st.value)}</b> की बिक्री, ${nb} बिल` : `<b>${inr0(st.value)}</b> sold today so far, in ${nb} bill${nb === 1 ? '' : 's'}`)
+      : '<span>No sale yet today.</span>';
+    const fest = festiveOn() && festNow(), rest = widgets().filter((x) => !HOME_HIDES.has(x.w));
+    const today = extra.today === undefined ? skel : extra.today || '<p class="muted">Nothing needs doing today.</p>';
+    el.innerHTML = `${fest ? TORAN[fest[0]] : ''}<div class="home">
+        <div class="hhead"><div><h1>${hello}, ${first}</h1><p>${line}</p></div>${hmenu()}</div>
+        ${setupHtml()}
+        <div class="hgrid"><div class="hcol">${hero()}${actsHtml()}<section class="hpanel htoday">${today}</section></div><div class="hcol">${tiles()}${weekly()}</div></div>
+        <div id="doctor"></div></div>
+      ${rest.length ? `<div class="more-h"><h2>More for your shop</h2><span class="muted small">${esc(cur.name)}</span></div>` : ''}
+      <div class="dgrid" id="dgrid">${rest.map((x) => card(x, widgets().indexOf(x))).join('')}</div>`;
     wire(); doctorFill();
   };
   const snap = () => { hist.push(JSON.stringify(draft)); if (hist.length > 50) hist.shift(); fut = []; };
@@ -1433,11 +1633,18 @@ route(/^dashboard$/, async (el, m, q) => {
   function wire() {
     const g = $('#dgrid');
     if (!editing) {
-      $('#drange').onchange = async (e) => { range = e.target.value; draw(); await load(); draw(); };
-      $('#dpick').onchange = (e) => {
-        if (e.target.value === 'new') { cur = { id: 0, name: 'New dashboard', layout: { range, widgets: [] }, mine: true }; startEdit(cur); draft.name = 'New dashboard'; templates(); return; }
-        go(`dashboard?d=${e.target.value}`);
-      };
+      const hm = $('.hmenu', el);
+      if (hm) hm.addEventListener('click', async (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        if (b.dataset.range) { range = b.dataset.range; draw(); await load(); draw(); return; }
+        if (b.dataset.board === 'new') { cur = { id: 0, name: 'New dashboard', layout: { range, widgets: [] }, mine: true }; startEdit(cur); draft.name = 'New dashboard'; templates(); return; }
+        if (b.dataset.board !== undefined) { go(`dashboard?d=${b.dataset.board}`); return; }
+        if (b.hasAttribute('data-festive')) {
+          const on = !festiveOn(); storeSet('st:festive', on ? '1' : '0'); draw();
+          const nx = festNow() || festNext();
+          toast(on ? (!festNow() && nx ? (LANG === 'hi' ? `त्योहार का रूप चालू है: ${nx[2]} से कुछ दिन पहले दिखेगा` : `Festival look is on: it shows from a few days before ${nx[1]}`) : 'Festival look is on') : 'Festival look is off', 'info');
+        }
+      });
       if ($('#dedit')) $('#dedit').onclick = () => startEdit(cur);
       return;
     }
@@ -1540,8 +1747,8 @@ function todayCard(t) {
 const lsGet = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* private mode */ } };
 const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone || lsGet('st_installed') === '1';
-function getStarted(setup) {
-  if (!setup || !ME.can.sales || lsGet('st_gs_hide_' + ME.org.id)) return '';
+function gsSteps(setup) {
+  if (!setup || !ME.can.sales || lsGet('st_gs_hide_' + ME.org.id)) return null;
   const o = ME.org;
   const steps = [
     [!!(o.address && o.upi_id), 'Add business details and UPI ID', 'Address prints on bills; UPI lets customers pay you in one tap.', '#/settings', 'Open settings'],
@@ -1550,8 +1757,12 @@ function getStarted(setup) {
     [setup.invoices, 'Make your first invoice', 'Save it, then share on WhatsApp or print.', '#/new/INV', 'New invoice'],
     [isInstalled(), 'Install the app on this phone or computer', 'Opens like any app, from your home screen.', '', 'Install'],
   ];
+  return steps.every((x) => x[0]) ? null : steps;
+}
+function getStarted(setup) {
+  const steps = gsSteps(setup);
+  if (!steps) return '';
   const done = steps.filter((x) => x[0]).length;
-  if (done === steps.length) return '';
   return `<div class="panel getstarted"><div class="row"><h2 style="margin:0">Get started</h2><span class="muted">${done} of ${steps.length} done</span><span class="spacer"></span>
       <button class="btn sm" data-gshide>Hide</button></div>
     <div class="gsbar"><i style="width:${Math.round(done / steps.length * 100)}%"></i></div>
@@ -1559,7 +1770,7 @@ function getStarted(setup) {
       <div><b>${t}</b><div class="muted">${h}</div></div>${ok ? '<span class="muted">Done</span>' : href ? `<a class="btn sm primary" href="${href}">${b}</a>` : `<button class="btn sm primary" data-install>${b}</button>`}</li>`).join('')}</ol></div>`;
 }
 document.addEventListener('click', async (e) => {
-  if (e.target.closest('[data-gshide]')) { lsSet('st_gs_hide_' + ME.org.id, '1'); e.target.closest('.getstarted').remove(); toast('Checklist hidden', 'info'); }
+  if (e.target.closest('[data-gshide]')) { lsSet('st_gs_hide_' + ME.org.id, '1'); (e.target.closest('details.setup') || e.target.closest('.getstarted')).remove(); toast('Checklist hidden', 'info'); }
   if (e.target.closest('[data-install]')) {
     if (installEvt) { installEvt.prompt(); const c = await installEvt.userChoice; installEvt = null; if (c.outcome === 'accepted') { lsSet('st_installed', '1'); render(); } }
     else if (/iphone|ipad|ipod/i.test(navigator.userAgent)) alert('In Safari: tap the Share button, then “Add to Home Screen”.');
@@ -1568,43 +1779,70 @@ document.addEventListener('click', async (e) => {
 });
 
 /* ======================================================================= document lists */
+const inrp = (n) => inr(n).replace(/\.00$/, '');      // a list: ₹5,216 (paise only when there are some); the bill itself keeps ₹5,216.00
 route(/^(sales|purchase)\/([A-Z]+)$/, async (el, m, q) => {
-  const type = m[2], T = ME.doc_types[type];
-  const make = !['SRET', 'PRET'].includes(type);
-  const p = new URLSearchParams({ type, q: q.get('q') || '', status: q.get('status') || '', from: q.get('from') || '', to: q.get('to') || '' });
+  const type = m[2], T = ME.doc_types[type], hi = LANG === 'hi';
+  if (!T) { el.innerHTML = head('Not found') + emptyCta('This list does not exist.', '<a class="btn" href="#/dashboard">Home</a>'); return; }
+  const make = !['SRET', 'PRET'].includes(type), money = ['INV', 'BILL'].includes(type), sale = T.side === 'sales';
+  const show = q.get('show') || '';
+  const p = new URLSearchParams({ type, q: q.get('q') || '', from: q.get('from') || '', to: q.get('to') || '' });
+  if (show === 'late') p.set('late', '1'); else if (show) p.set('status', show);
   for (const [k, v] of q) if (k.startsWith('cf.')) p.set(k, v);
   [...p.keys()].forEach((k) => { if (!p.get(k)) p.delete(k); });
   const cfF = cfDefs('doc', T.side).slice(0, 3);
-  const { rows } = await GET('/api/docs?' + p);
-  const money = ['INV', 'BILL'].includes(type);
+  const [{ rows }, S] = await Promise.all([GET('/api/docs?' + p), money ? GET('/api/docs-summary?type=' + type).catch(() => null) : null]);
   const cols = [
     // on a phone the date rides under the number and the balance under the total, so total and status fit on the screen
     { h: 'Number', k: 'number', f: (r) => `<a href="#/doc/${r.id}">${esc(r.number)}</a><div class="muted small show-sm-b">${fdate(r.date)}</div>`, csv: (r) => r.number },
     { h: 'Date', k: 'date', f: (r) => fdate(r.date), cls: 'hide-sm' },
-    { h: T.side === 'sales' ? 'Customer' : 'Supplier', k: 'party', cls: 'wrap' },
+    { h: sale ? 'Customer' : 'Supplier', k: 'party', cls: 'wrap' },
     ...(money ? [{ h: 'Due', k: 'due_date', f: (r) => fdate(r.due_date), cls: 'hide-sm' }] : []),
     { h: 'Taxable', k: 'taxable', num: 1, cls: 'hide-sm', f: (r) => inr(r.taxable) },
     { h: 'Total', k: 'total', num: 1, f: (r) => `${inr(r.total)}${money && r.balance > 0 && r.balance < r.total ? `<div class="muted small show-sm-b">${inr(r.balance)} due</div>` : ''}<div class="show-sm-b">${badge(r.status)}</div>`, csv: (r) => r.total },
     ...(money ? [{ h: 'Balance', k: 'balance', num: 1, f: (r) => inr(r.balance), cls: 'hide-sm' }] : []), ...cfCols('doc', T.side),
     { h: 'Status', k: 'status', f: (r) => badge(r.status), cls: 'hide-sm' }];
-  el.innerHTML = head(esc(T.label) + 's', `<button class="btn" id="csv">Export CSV</button>${make ? `<a class="btn primary" href="#/new/${type}">+ New ${esc(T.label)}</a>` : ''}`) + `
-    <div class="panel"><form class="row flt" id="flt">
-      <input name="q" type="search" placeholder="Search number or party" value="${esc(q.get('q') || '')}" style="max-width:260px">
-      <button type="button" class="btn sm show-sm" id="moref" aria-expanded="false">More filters</button>
-      <select name="status" style="max-width:160px"><option value="">All statuses</option>${['open', 'partial', 'closed', 'unpaid', 'paid', 'converted', 'cancelled'].map((s) => `<option ${q.get('status') === s ? 'selected' : ''}>${s}</option>`).join('')}</select>
-      <input type="date" name="from" aria-label="From date" value="${esc(q.get('from') || '')}" style="max-width:160px"><input type="date" name="to" aria-label="To date" value="${esc(q.get('to') || '')}" style="max-width:160px">
-      ${cfF.map((f) => f.type === 'select' ? `<select name="cf.${f.key}" style="max-width:160px"><option value="">${esc(f.label)}: all</option>${f.options.map((o) => `<option ${q.get('cf.' + f.key) === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`
-        : `<input name="cf.${f.key}" placeholder="${esc(f.label)}" value="${esc(q.get('cf.' + f.key) || '')}" style="max-width:160px">`).join('')}
-      <button class="btn">Search</button></form>
-      ${!make ? `<p class="muted" style="margin:10px 0 0">To make a ${esc(T.label.toLowerCase())}, open the original ${type === 'SRET' ? 'invoice' : 'bill'} and choose <b>Return goods</b>.</p>` : ''}
-      ${ME.doc_types[type].note ? `<p class="muted" style="margin:10px 0 0">Tip: open the ${T.side === 'sales' ? 'invoice' : 'bill'} and choose <b>${T.side === 'sales' ? 'Credit note' : 'Debit note'}</b> to adjust it line by line; it is then settled against that ${T.side === 'sales' ? 'invoice' : 'bill'}.</p>` : ''}</div>
-    <div class="panel flush">${table(cols, rows, { onRow: true, empty: [...q.keys()].length ? 'Nothing matches these filters.' : emptyCta(`No ${esc(T.label.toLowerCase())}s yet.${type === 'INV' ? ' Make your first bill: choose a customer, add items, save. You can share it on WhatsApp.' : ''}`,
-      make && ME.can[T.side] ? `<a class="btn primary" href="#/new/${type}">+ New ${esc(T.label)}</a>` : '') })}</div>`;
-  bindRows(el, rows, (r) => go('doc/' + r.id));
-  $('#flt').onsubmit = (e) => { e.preventDefault(); const f = new URLSearchParams([...new FormData(e.target)].filter(([, v]) => v !== '')); go(`${m[1]}/${type}?${f}`); };
+  const isLate = (r) => money && r.balance > 0.005 && (r.due_date || r.date) < ME.today;
+  const lateDays = (r) => Math.round((Date.parse(ME.today) - Date.parse(r.due_date || r.date)) / 864e5);
+  const qs = (patch) => { const u = new URLSearchParams(q); for (const [k, v] of Object.entries(patch)) { if (v) u.set(k, v); else u.delete(k); } const t = u.toString(); return `#/${m[1]}/${type}${t ? '?' + t : ''}`; };
+  const chips = money ? [['', 'All', S && S.all_n], ['due', sale ? 'Unpaid' : 'To pay', S && S.due_n], ['late', 'Late', S && S.late_n, 'late'], ['paid', 'Paid', S && S.paid_n], ['cancelled', 'Cancelled']]
+    : [['', 'All'], ['open', 'Open'], ['partial', 'Part done'], ['closed', 'Closed'], ['converted', 'Converted'], ['cancelled', 'Cancelled']];
+  const asTable = tableView('docs');
+  el.innerHTML = head(esc(T.label) + 's', `<details class="more-menu"><summary class="btn" aria-label="More" title="Download, table view">&#8943;</summary><div class="menu">
+      <button type="button" class="btn" id="csv">Download (CSV)</button><button type="button" class="btn" data-view>${asTable ? 'Show as cards' : 'Show as table'}</button></div></details>
+      ${make ? `<a class="btn primary" href="#/new/${type}">+ New ${esc(T.label)}</a>` : ''}`) + `
+    ${S && S.all_n ? `<div class="sumstrip">
+      <a class="${sale ? 'get' : 'give'}" href="${qs({ show: 'due' })}"><span>${sale ? 'To collect' : 'To pay'}</span><b>${inr0(S.due)}</b><small>${hi ? `${S.due_n} बिल` : `${S.due_n} bill${S.due_n === 1 ? '' : 's'}`}</small></a>
+      <a class="${S.late_n ? 'late' : ''}" href="${qs({ show: 'late' })}"><span>Late</span><b>${inr0(S.late)}</b><small>${hi ? `${S.late_n} बिल` : `${S.late_n} bill${S.late_n === 1 ? '' : 's'}`}</small></a>
+      <div><span>This month</span><b>${inr0(S.month)}</b><small>${hi ? `${S.month_n} बिल बने` : `${S.month_n} bill${S.month_n === 1 ? '' : 's'} made`}</small></div></div>` : ''}
+    <div class="fchips">${chips.map(([k, t, n, cls]) => `<a href="${qs({ show: k })}" class="${show === k ? 'on' : ''} ${cls || ''}"><span>${t}</span>${n !== undefined && n !== null ? `<em>${n}</em>` : ''}</a>`).join('')}</div>
+    <form class="lsearch flt" id="flt">
+      <input name="q" type="search" placeholder="Search number or party" aria-label="Search number or party" value="${esc(q.get('q') || '')}">
+      <button type="button" class="btn sm" id="moref" aria-expanded="false">More filters</button>
+      <span class="fmore"><input type="date" name="from" aria-label="From date" value="${esc(q.get('from') || '')}"><input type="date" name="to" aria-label="To date" value="${esc(q.get('to') || '')}">
+      ${cfF.map((f) => f.type === 'select' ? `<select name="cf.${f.key}"><option value="">${esc(f.label)}: all</option>${f.options.map((o) => `<option ${q.get('cf.' + f.key) === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`
+        : `<input name="cf.${f.key}" placeholder="${esc(f.label)}" value="${esc(q.get('cf.' + f.key) || '')}">`).join('')}<button class="btn sm">Apply</button></span></form>
+    ${!make ? `<p class="lnote">To make a ${esc(T.label.toLowerCase())}, open the original ${type === 'SRET' ? 'invoice' : 'bill'} and choose <b>Return goods</b>.</p>` : ''}
+    ${ME.doc_types[type].note ? `<p class="lnote">Tip: open the ${sale ? 'invoice' : 'bill'} and choose <b>${sale ? 'Credit note' : 'Debit note'}</b> to adjust it line by line; it is then settled against that ${sale ? 'invoice' : 'bill'}.</p>` : ''}
+    <div id="list"></div>`;
+  const filtered = [...q.keys()].some((k) => k !== 'show') || show;
+  const empty = filtered ? '<div class="empty">Nothing matches these filters.</div>' : emptyCta(`No ${esc(T.label.toLowerCase())}s yet.${type === 'INV' ? ' Make your first bill: choose a customer, add items, save. You can share it on WhatsApp.' : ''}`,
+    make && ME.can[T.side] ? `<a class="btn primary" href="#/new/${type}">+ New ${esc(T.label)}</a>` : '', 'doc');
+  const card = (r) => {
+    const late = isLate(r), part = money && r.balance > 0.005 && r.balance < r.total - 0.005;
+    const when = late ? (hi ? `${lateDays(r)} दिन लेट` : `${lateDays(r)} day${lateDays(r) === 1 ? '' : 's'} late`) : money && r.balance > 0.005 && r.due_date ? (hi ? `${fdate(r.due_date)} तक` : `due ${fdate(r.due_date)}`) : '';
+    return `${avatar(r.party || T.label)}<div class="lm"><b>${esc(r.party || '—')}</b><small class="${late ? 'late' : ''}" data-keep>${esc(r.number)} · ${fdate(r.date)}${when ? ' · ' + when : ''}</small></div>
+      <div class="la"><b>${inrp(r.total)}</b>${part ? `<small class="${late ? 'late' : ''}">${inrp(r.balance)} ${hi ? 'बाकी' : 'due'}</small>` : late ? '<span class="badge b-overdue">late</span>' : badge(r.status)}</div>
+      ${late && sale && r.party_id && seen('reminders') ? `<div class="lx"><button type="button" class="btn sm got" data-remind="${r.party_id}" title="Send a WhatsApp reminder">${icon('chat')}<span>Remind</span></button></div>` : ''}`;
+  };
+  if (asTable) { $('#list').innerHTML = `<div class="panel flush">${table(cols, rows, { onRow: true, empty })}</div>`; bindRows($('#list'), rows, (r) => go('doc/' + r.id)); }
+  else cardList($('#list'), rows, card, (r) => go('doc/' + r.id), { empty: `<div class="panel">${empty}</div>` });
+  if (rows.length >= 100) $('#list').insertAdjacentHTML('beforeend', `<p class="lnote">The latest 100 are shown. Search, or pick dates under More filters, to find older ones.</p>`);
+  $('#list').addEventListener('click', (e) => { const b = e.target.closest('[data-remind]'); if (b) { e.stopPropagation(); remindParty(+b.dataset.remind); } });
+  $('#flt').onsubmit = (e) => { e.preventDefault(); const f = new URLSearchParams([...new FormData(e.target)].filter(([, v]) => v !== '')); if (show) f.set('show', show); go(`${m[1]}/${type}?${f}`); };
   $('#moref').onclick = () => { const o = $('#flt').classList.toggle('open'); $('#moref').setAttribute('aria-expanded', String(o)); };
-  if ([...q.keys()].some((k) => k !== 'q')) $('#flt').classList.add('open');
+  if ([...q.keys()].some((k) => k === 'from' || k === 'to' || k.startsWith('cf.'))) $('#flt').classList.add('open');
   $('#csv').onclick = () => download(`${type}-register.csv`, toCsv(cols.map((c) => ({ ...c, csv: undefined })), rows));
+  $('[data-view]', el).onclick = () => { storeSet('st:tview:docs', asTable ? '0' : '1'); render(); };
 });
 
 /* ======================================================================= document editor */
@@ -1679,8 +1917,8 @@ route(/^new\/([A-Z]+)$/, async (el, m, q) => {
       <td class="c-del">${fromDoc && !isNote && ['SRET', 'PRET'].includes(type) ? '' : '<button type="button" class="btn sm danger" data-del aria-label="Remove line">&times;</button>'}</td></tr>`;
   const canScan = T.side === 'purchase' && !fromDoc && !isNoteType(type);
   el.innerHTML = head(`New ${esc(T.label)}${fromDoc ? ` <span class="muted">from ${esc(draft.ref_number)}</span>` : ''}`,
-    (canScan ? '<button type="button" class="btn primary" id="scanbill">&#128247; Scan supplier bill</button><input type="file" id="scanfile" accept="image/*,application/pdf" hidden>' : '')
-    + (!fromDoc && !isNoteType(type) ? '<button type="button" class="btn" id="voicebill" title="Speak the items">&#127908; Speak a bill</button>' : '')) + `
+    (canScan ? '<button type="button" class="btn primary" id="scanbill">' + icon('camera') + '<span>Scan supplier bill</span></button><input type="file" id="scanfile" accept="image/*,application/pdf" hidden>' : '')
+    + (!fromDoc && !isNoteType(type) ? '<button type="button" class="btn" id="voicebill" title="Speak the items">' + icon('mic') + '<span>Speak a bill</span></button>' : '')) + `
     ${q.get('scan') && draft.scan_note ? `<div class="panel ${draft.scan_ok ? '' : 'warnbox'}">${draft.scan_note}</div>` : ''}
     <form id="docf"><div class="err" hidden></div>
     ${ge ? `<div class="panel warnbox">Receiving against gate entry <b>${esc(ge.number)}</b>: vehicle ${esc(ge.vehicle_no)}${ge.challan_no ? `, challan ${esc(ge.challan_no)}` : ''}${ge.packages ? `, ${ge.packages} packages` : ''}.</div>` : ''}
@@ -1705,15 +1943,15 @@ route(/^new\/([A-Z]+)$/, async (el, m, q) => {
         : `<input type="hidden" name="warehouse_id" value="${whs[0] ? whs[0].id : ''}">`}
       ${cfInputs('doc', draft.extra || {}, T.side)}
     </div></div>
-    ${isSale && !fromDoc && !isNote ? `<div class="panel expbox" id="expbox" hidden><h3>&#127760; Export invoice</h3><div class="form">
+    ${isSale && !fromDoc && !isNote ? `<div class="panel expbox" id="expbox" hidden><h3>Export invoice</h3><div class="form">
       <label class="f">GST on this export<select name="export_type"><option value="WOPAY">No IGST: under LUT / bond (zero rated)</option><option value="WPAY">With IGST paid (refund later)</option></select></label>
       <label class="f">Currency<select name="currency"><option value="">INR (rupees)</option>${(ME.currencies || []).map((c) => `<option value="${c}">${c}</option>`).join('')}</select></label>
       <label class="f">Rupees for 1 <span data-curname>unit</span><input name="fx_rate" type="number" step="any" min="0" inputmode="decimal" placeholder="83.25"><small class="help">The rate on the invoice date (customs notified, or your bank's).</small></label>
       <label class="f">Port code<input name="port_code" maxlength="10" placeholder="INNSA1"></label><label class="f">Shipping bill no.<input name="sb_no" maxlength="20" placeholder="later is fine"></label>
       <label class="f">Shipping bill date<input name="sb_date" type="date"></label></div><p class="muted small" data-exphelp></p></div>` : ''}
-    ${fromDoc && draft.export_type ? `<div class="panel muted small">&#127760; Export ${draft.export_type === 'WPAY' ? 'with IGST' : 'under LUT, no IGST'}${draft.currency ? ` in ${esc(draft.currency)} at ₹${draft.fx_rate}` : ''}: the same terms as ${esc(draft.ref_number)}. Rates below are in rupees.</div>` : ''}
+    ${fromDoc && draft.export_type ? `<div class="panel muted small">${iconi('globe')}Export ${draft.export_type === 'WPAY' ? 'with IGST' : 'under LUT, no IGST'}${draft.currency ? ` in ${esc(draft.currency)} at ₹${draft.fx_rate}` : ''}: the same terms as ${esc(draft.ref_number)}. Rates below are in rupees.</div>` : ''}
     ${isNote ? '' : `<label class="check incl-all"><input type="checkbox" id="inclall" ${(draft.incl ?? (isSale && !draft.lines.some((l) => l.rate) && (inclPref() || items.some((x) => x.price_incl)))) ? 'checked' : ''}> Rates include GST (MRP)</label>`}
-    ${fromDoc || isNote ? '' : `<div class="panel scanbar no-print"><div class="row"><label class="pqty">Qty<input id="dqty" type="number" min="1" step="1" inputmode="numeric" value="1" aria-label="Pieces for the next scan"></label><input id="dscan" placeholder="Scan QR / barcode to add an item (or type its code)" autocomplete="off" enterkeyhint="done" style="flex:1;min-width:0" aria-label="Scan item code">${canCamera() ? '<button type="button" class="btn primary" id="dcam">&#128247; Scan</button>' : ''}</div>
+    ${fromDoc || isNote ? '' : `<div class="panel scanbar no-print"><div class="row"><label class="pqty">Qty<input id="dqty" type="number" min="1" step="1" inputmode="numeric" value="1" aria-label="Pieces for the next scan"></label><input id="dscan" placeholder="Scan QR / barcode to add an item (or type its code)" autocomplete="off" enterkeyhint="done" style="flex:1;min-width:0" aria-label="Scan item code">${canCamera() ? `<button type="button" class="btn primary" id="dcam">${icon('camera')}<span>Scan</span></button>` : ''}</div>
       <div class="muted small">Many pieces of one design / colour / size: type the quantity, then scan once.</div><div id="dslog" class="pk-log small" aria-live="polite"></div>${isSale && wholesaleMin() ? `<div class="muted small" id="wsnote">Wholesale price on every item once the order has ${wholesaleMin()} pieces or more.</div>` : ''}</div>`}
     <div class="panel flush"><div class="tbl-wrap"><table class="t lines"><thead><tr><th>Item</th><th>Qty</th><th>${isNote ? 'Rate diff (₹/unit)' : 'Rate (₹)'}</th><th>Disc %</th><th>GST</th><th class="num">Amount</th><th></th></tr></thead>
       <tbody id="lines">${draft.lines.map(lineRow).join('')}</tbody></table></div>
@@ -1739,10 +1977,10 @@ route(/^new\/([A-Z]+)$/, async (el, m, q) => {
     box.hidden = !(pts && pts.earns && pts.on);
     if (box.hidden) return;
     box.innerHTML = pts.balance > 0 && pts.can_use
-      ? `<label class="f">&#11088; Loyalty points to use <small class="muted">${esc(pts.party.name)} has <b>${pts.balance}</b> (worth ${inr(pts.value)})</small>
+      ? `<label class="f">${iconi('star')}Loyalty points to use <small class="muted">${esc(pts.party.name)} has <b>${pts.balance}</b> (worth ${inr(pts.value)})</small>
           <span class="row"><input type="number" name="redeem_points" min="0" step="1" inputmode="numeric" placeholder="0" style="max-width:120px"><button type="button" class="btn sm" data-ptsmax></button></span>
           <small class="help">1 point = ${inr(LOY.point_value)} &middot; up to ${LOY.max_pct}% of a bill &middot; earns ${LOY.earn_per > 1 ? `1 point per ${inr(LOY.earn_per)}` : '1 point per rupee'}</small></label>`
-      : `<p class="muted small">&#11088; ${esc(pts.party.name)}: ${pts.balance} loyalty point${pts.balance === 1 ? '' : 's'}${pts.balance > 0 && LOY.min_points ? ` (usable from ${LOY.min_points})` : ''}. This bill earns ${LOY.earn_per > 1 ? `1 point per ${inr(LOY.earn_per)}` : '1 point per rupee'}.</p>`;
+      : `<p class="muted small">${iconi('star')}${esc(pts.party.name)}: ${pts.balance} loyalty point${pts.balance === 1 ? '' : 's'}${pts.balance > 0 && LOY.min_points ? ` (usable from ${LOY.min_points})` : ''}. This bill earns ${LOY.earn_per > 1 ? `1 point per ${inr(LOY.earn_per)}` : '1 point per rupee'}.</p>`;
     const b = $('[data-ptsmax]', box);
     if (b) b.onclick = () => { form.elements.redeem_points.value = ptsMost() || ''; recalc(); };
   };
@@ -1869,7 +2107,7 @@ route(/^new\/([A-Z]+)$/, async (el, m, q) => {
     if (pb) { pb.textContent = most ? `Use ${most}` : 'None on this bill'; pb.disabled = !most; form.elements.redeem_points.max = most; }
     const pv = ptsValue();
     if (pv > 0) {
-      $('#totals').insertAdjacentHTML('beforeend', `<div><span>&#11088; Paid with ${Math.min(ptsUse(), most)} points</span><span>&minus;${inr(pv)}</span></div><div><span>To pay</span><span>${inr(total - pv)}</span></div>`);
+      $('#totals').insertAdjacentHTML('beforeend', `<div><span>${iconi('star')}Paid with ${Math.min(ptsUse(), most)} points</span><span>&minus;${inr(pv)}</span></div><div><span>To pay</span><span>${inr(total - pv)}</span></div>`);
       $('#sbtotal').innerHTML = `To pay <b>${inr(total - pv)}</b> <span class="muted small">(${inr(total)} &minus; points)</span>`;
     }
     if (type === 'INV') creditBanner();
@@ -2175,7 +2413,7 @@ const batchLine = (l) => (l.batch_no ? `<div class="muted">Batch ${esc(l.batch_n
 const lotLine = (l) => batchLine(l) + (l.serials ? `<div class="muted">S/N: ${esc(l.serials)}</div>` : '');
 /* loyalty points on a printed invoice: what it earned and used, and the balance now */
 const pointsLine = (d, tag = 'p') => (d.points && d.type === 'INV' && d.status !== 'cancelled'
-  ? `<${tag} class="ptsp">&#11088; Loyalty points: earned <b>${d.points.earned}</b>${d.points.used ? `, used <b>${d.points.used}</b>` : ''} &middot; balance <b>${d.points.balance}</b></${tag}>` : '');
+  ? `<${tag} class="ptsp">${iconi('star')}Loyalty points: earned <b>${d.points.earned}</b>${d.points.used ? `, used <b>${d.points.used}</b>` : ''} &middot; balance <b>${d.points.balance}</b></${tag}>` : '');
 function docPaper(d) {
   const o = d.org, p = d.party || {}, P = o.print || {};
   const isTax = ['INV', 'BILL', 'SRET', 'PRET', 'CNOTE', 'DNOTE'].includes(d.type);
@@ -2200,7 +2438,7 @@ function docPaper(d) {
         ${inter ? `<td class="num">${inr(l.igst)}</td>` : `<td class="num">${inr(l.cgst)}</td><td class="num">${inr(l.sgst)}</td>`}<td class="num">${inr(l.total)}${fc ? `<div class="muted">${F(l.total)}</div>` : ''}</td>`;
   const heads = compact ? '<th>Item</th><th class="num">Amount</th>'
     : `<th>#</th><th>Item</th>${hasHsn ? '<th>HSN</th>' : ''}<th class="num">Qty</th><th class="num">Rate</th>${hasDisc ? '<th class="num">Disc</th>' : ''}<th class="num">Taxable</th><th class="num">GST</th>${inter ? '<th class="num">IGST</th>' : '<th class="num">CGST</th><th class="num">SGST</th>'}<th class="num">Amount</th>`;
-  return `<div class="paper-fit"><button type="button" class="fit-btn no-print" hidden>&#128269; Zoom</button><div class="paper-box"><div class="doc-paper fit L-${L} F-${P.font === 'serif' ? 'serif' : 'sans'}" style="--ac:${color}">
+  return `<div class="paper-fit"><button type="button" class="fit-btn no-print" hidden>${icon('zoom')}<span>Zoom</span></button><div class="paper-box"><div class="doc-paper fit L-${L} F-${P.font === 'serif' ? 'serif' : 'sans'}" style="--ac:${color}">
       <div class="hdr"><div class="org">${d.logo_url ? `<img class="logo" src="${esc(d.logo_url)}" alt="">` : ''}<div><div class="oname">${esc(o.name)}</div><div>${esc(o.address)}</div>
         <div>${[o.gstin ? 'GSTIN: ' + esc(o.gstin) : '', o.state ? 'State: ' + esc(o.state) : ''].filter(Boolean).join(' &middot; ')}</div><div>${esc(o.phone)}</div></div></div>
         <div class="meta"><div class="title">${esc(title)}</div><div>No: <b>${esc(d.number)}</b></div><div>Date: ${fdate(d.date)}</div>
@@ -2245,7 +2483,7 @@ function fitPaper(wrap) {
   const avail = wrap.clientWidth, natural = paper.offsetWidth, full = wrap.classList.contains('full');
   const z = natural > avail + 1 ? Math.max(0.2, avail / natural) : 1;
   if (z < 1 && !full) paper.style.zoom = z.toFixed(4);
-  if (btn) { btn.hidden = z >= 0.95; btn.innerHTML = full ? 'Fit to screen' : '&#128269; Zoom'; }      // a few pixels short is not worth a button
+  if (btn) { btn.hidden = z >= 0.95; btn.innerHTML = full ? 'Fit to screen' : icon('zoom') + '<span>Zoom</span>'; }      // a few pixels short is not worth a button
 }
 function fitPapers(root) {
   $$('.paper-fit', root || document).forEach((w) => { fitPaper(w); if (paperWatch) paperWatch.observe(w); });
@@ -2460,7 +2698,7 @@ const payList = (kind) => async (el, m, q) => {
       { h: 'Reference', k: 'reference', cls: 'hide-sm' }, { h: 'Amount', num: 1, f: (r) => inr(r.amount) },
       { h: '', f: (r) => r.void ? badge('cancelled') : `${kind === 'receipt' ? `<button class="btn sm got" data-rcpt="${r.id}">WhatsApp</button> ` : ''}${ME.can.finance && !limits().no_cancel ? `<button class="btn sm danger" data-void="${r.id}">Void</button>` : ''}` }], rows,
     { empty: emptyCta(kind === 'receipt' ? 'Money you get from customers shows here. Record it to clear their bills.' : 'Money you pay to suppliers shows here.',
-      `<button class="btn primary" data-np>${kind === 'receipt' ? '+ Receive payment' : '+ Pay supplier'}</button>`) })}</div>`;
+      `<button class="btn primary" data-np>${kind === 'receipt' ? '+ Receive payment' : '+ Pay supplier'}</button>`, 'doc') })}</div>`;
   $('#new').onclick = () => paymentForm(kind);
   if ($('[data-np]', el)) $('[data-np]', el).onclick = () => paymentForm(kind);
   $$('[data-rcpt]', el).forEach((b) => b.onclick = () => sendReceipt(rows.find((r) => r.id === +b.dataset.rcpt)));
@@ -2499,23 +2737,73 @@ function partyForm(p = {}, after) {
     if (after) after(r); else render();
   }, { submit: p.id ? 'Save' : 'Add' });
 }
+/* "last bill 3 days ago": how long since a party last bought, sold or paid */
+const agoText = (d) => {
+  if (!d) return '';
+  const n = Math.round((Date.parse(ME.today) - Date.parse(d)) / 864e5), hi = LANG === 'hi';
+  return n <= 0 ? (hi ? 'आज' : 'today') : n === 1 ? (hi ? 'कल' : 'yesterday') : n < 30 ? (hi ? `${n} दिन पहले` : `${n} days ago`) : fdate(d);
+};
+/* a list as cards (people, items, bills), first 100 with "Show all"; the table view stays one tap away in ⋯ */
+function cardList(box, rows, card, onPick, { empty = '', more = 100 } = {}) {
+  let all = rows.length <= more;
+  const paint = () => {
+    box.innerHTML = rows.length ? `<ul class="lcards">${(all ? rows : rows.slice(0, more)).map((r, i) => `<li class="lc" data-i="${i}" tabindex="0">${card(r)}</li>`).join('')}</ul>
+      ${all ? '' : `<button type="button" class="btn lmore" data-lmore>Show all ${rows.length}</button>`}` : empty;
+    const lm = $('[data-lmore]', box); if (lm) lm.onclick = () => { all = true; paint(); };
+  };
+  box.onclick = (e) => { const li = e.target.closest('.lc'); if (li && !e.target.closest('a,button')) onPick(rows[+li.dataset.i], e); };
+  box.onkeydown = (e) => { const li = e.target.closest('.lc'); if (li && e.key === 'Enter' && e.target === li) onPick(rows[+li.dataset.i], e); };
+  paint();
+}
+const tableView = (k) => storeGet('st:tview:' + k) === '1';
 route(/^parties$/, async (el, m, q) => {
-  const kind = q.get('kind') || '';
-  const { rows } = await GET('/api/parties' + (kind ? '?kind=' + kind : ''));
-  el.innerHTML = head('Customers & Suppliers', `${ME.can.masters ? '<a class="btn" href="#/import/parties">Import from Excel</a>' : ''}<button class="btn primary" id="new">+ New contact</button>`) + `
-    <div class="tabs">${[['', 'All'], ['customer', 'Customers'], ['supplier', 'Suppliers']].map(([k, t]) => `<a href="#/parties${k ? '?kind=' + k : ''}" class="${kind === k ? 'on' : ''}">${t}</a>`).join('')}</div>
-    ${rows.length > 5 ? '<div class="panel"><input id="search" type="search" placeholder="Search name, mobile, GSTIN…" style="max-width:320px"></div>' : ''}<div class="panel flush" id="list"></div>
-    <p class="muted">Dr = they owe you. Cr = you owe them.</p>`;
+  const kind = q.get('kind') || '', hi = LANG === 'hi';
+  const { rows: all } = await GET('/api/parties');
+  const money = all.some((r) => r.balance !== undefined);
+  const isC = (r) => r.kind !== 'supplier', isS = (r) => r.kind !== 'customer';
+  const get = all.filter((r) => r.balance > 0.005), give = all.filter((r) => r.balance < -0.005), late = all.filter((r) => r.late > 0);
+  const sum = (x, f) => x.reduce((t, r) => t + f(r), 0);
+  const pick = (r) => (kind === 'customer' ? isC(r) : kind === 'supplier' ? isS(r) : kind === 'late' ? r.late > 0 : kind === 'get' ? r.balance > 0.005 : kind === 'give' ? r.balance < -0.005 : true);
+  const rows = all.filter(pick);
+  const chips = [['', 'All', all.length], ['customer', 'Customers', all.filter(isC).length], ['supplier', 'Suppliers', all.filter(isS).length],
+    ...(money && late.length ? [['late', 'Late', late.length, 'late']] : [])];
+  const asTable = tableView('parties');
+  el.innerHTML = head('Customers & Suppliers', `<details class="more-menu"><summary class="btn" aria-label="More" title="Import, download, table view">&#8943;</summary><div class="menu">
+      ${ME.can.masters ? '<a href="#/import/parties">Import from Excel</a>' : ''}<button type="button" class="btn" data-csv>Download (CSV)</button>
+      <button type="button" class="btn" data-view>${asTable ? 'Show as cards' : 'Show as table'}</button></div></details><button class="btn primary" id="new">+ New contact</button>`) + `
+    ${money && all.length ? `<div class="sumstrip">
+      <a class="get" href="#/parties?kind=get"><span>You'll get</span><b>${inr0(sum(get, (r) => r.balance))}</b><small>${hi ? `${get.length} ${get.length === 1 ? 'पार्टी' : 'पार्टियों'} से` : `from ${get.length} ${get.length === 1 ? 'party' : 'parties'}`}</small></a>
+      <a class="give" href="#/parties?kind=give"><span>You'll give</span><b>${inr0(-sum(give, (r) => r.balance))}</b><small>${hi ? `${give.length} ${give.length === 1 ? 'पार्टी' : 'पार्टियों'} को` : `to ${give.length} ${give.length === 1 ? 'party' : 'parties'}`}</small></a>
+      ${late.length ? `<a class="late" href="#/parties?kind=late"><span>Late</span><b>${inr0(sum(late, (r) => r.late))}</b><small>${hi ? `${late.length} ग्राहक` : `${late.length} customer${late.length === 1 ? '' : 's'}`}</small></a>` : ''}</div>` : ''}
+    <div class="fchips">${chips.map(([k, t, n, cls]) => `<a href="#/parties${k ? '?kind=' + k : ''}" class="${kind === k ? 'on' : ''} ${cls || ''}"><span>${t}</span><em>${n}</em></a>`).join('')}
+      ${kind === 'get' || kind === 'give' ? `<a href="#/parties?kind=${kind}" class="on"><span>${kind === 'get' ? "You'll get" : "You'll give"}</span><em>${rows.length}</em></a>` : ''}</div>
+    ${all.length > 5 ? `<div class="lsearch"><input id="search" type="search" placeholder="Search name, mobile, GSTIN…" aria-label="Search contacts"></div>` : ''}<div id="list"></div>`;
   const cols = [{ h: 'Name', k: 'name' }, { h: 'Type', k: 'kind' }, { h: 'Mobile', k: 'phone', cls: 'hide-sm' }, { h: 'GSTIN', k: 'gstin', cls: 'hide-sm' }, ...cfCols('party'),
-    { h: 'Balance', num: 1, f: (r) => `<span class="${r.balance > 0 ? 'pos' : r.balance < 0 ? 'neg' : ''}">${inr(Math.abs(r.balance))} ${r.balance > 0 ? 'Dr' : r.balance < 0 ? 'Cr' : ''}</span>${r.over_limit ? ' ' + badge('overdue') : ''}` }];
-  const draw = (f) => { const r = rows.filter((x) => !f || [x.name, x.phone, x.gstin, x.city, ...Object.values(x.extra || {})].join(' ').toLowerCase().includes(f));
-    $('#list').innerHTML = table(cols, r, { onRow: true, empty: f ? 'No match.' : 'Add your customers and suppliers.' }); bindRows($('#list'), r, (x) => go('party/' + x.id)); };
+    ...(money ? [{ h: "You'll get", num: 1, f: (r) => (r.balance > 0.005 ? `<span class="pos">${inr(r.balance)}</span>` : ''), csv: (r) => (r.balance > 0 ? r.balance : '') },
+      { h: "You'll give", num: 1, f: (r) => (r.balance < -0.005 ? `<span class="give">${inr(-r.balance)}</span>` : ''), csv: (r) => (r.balance < 0 ? -r.balance : '') }] : [])];
+  const kindText = (r) => (r.kind === 'supplier' ? (hi ? 'सप्लायर' : 'Supplier') : r.kind === 'both' ? (hi ? 'ग्राहक और सप्लायर' : 'Customer & supplier') : (hi ? 'ग्राहक' : 'Customer'));
+  const card = (r) => {
+    const lateTxt = r.late > 0 ? (hi ? `${inr0(r.late)} लेट` : `${inr0(r.late)} late`) : '';
+    const last = r.last_date ? (hi ? `आख़िरी लेन-देन ${agoText(r.last_date)}` : `last activity ${agoText(r.last_date)}`) : (hi ? 'अभी कोई बिल नहीं' : 'no bills yet');
+    const amt = !money ? '' : r.balance > 0.005 ? `<b class="get">${inr0(r.balance)}</b><small>you'll get</small>` : r.balance < -0.005 ? `<b class="give">${inr0(-r.balance)}</b><small>you'll give</small>` : '<small>settled</small>';
+    return `${avatar(r.name)}<div class="lm"><b>${esc(r.name)}</b><small class="${lateTxt ? 'late' : ''}" data-keep>${lateTxt ? lateTxt + ' · ' : ''}${kindText(r)} · ${last}</small></div>
+      <div class="la">${amt}${r.over_limit ? '<small class="late">over credit limit</small>' : ''}</div>
+      ${r.late > 0 && r.phone && seen('reminders') ? `<div class="lx"><button type="button" class="btn sm got" data-remind="${r.id}" title="Send a WhatsApp reminder">${icon('chat')}<span>Remind</span></button></div>` : ''}`;
+  };
+  const draw = (f) => {
+    const r = rows.filter((x) => !f || [x.name, x.phone, x.gstin, x.city, ...Object.values(x.extra || {})].join(' ').toLowerCase().includes(f));
+    const empty = f ? '<div class="empty">No contact matches your search.</div>' : emptyCta('Add your regular customers and suppliers. Their bills, payments and balance stay in one place.', '<button class="btn primary" data-np>+ Add customer</button>', 'people');
+    if (asTable) { $('#list').innerHTML = `<div class="panel flush">${table(cols, r, { onRow: true, empty })}</div>`; bindRows($('#list'), r, (x) => go('party/' + x.id)); }
+    else cardList($('#list'), r, card, (x) => go('party/' + x.id), { empty: `<div class="panel">${empty}</div>` });
+    const np = $('[data-np]', el); if (np) np.onclick = () => partyForm();
+  };
   draw('');
-  if (rows.length <= 1 && !kind) $('#list').insertAdjacentHTML('afterend', `<div class="panel tip">${emptyCta('Add your regular customers and suppliers. Their bills, payments and balance stay in one place.', '<button class="btn primary" data-np>+ Add customer</button>')}</div>`);
-  if ($('[data-np]', el)) $('[data-np]', el).onclick = () => partyForm();
+  $('#list').addEventListener('click', (e) => { const b = e.target.closest('[data-remind]'); if (b) { e.stopPropagation(); remindParty(+b.dataset.remind); } });
   if (takeNew(q)) partyForm();
-  if ($('#search')) $('#search').oninput = (e) => draw(e.target.value.toLowerCase());
+  if ($('#search')) $('#search').oninput = (e) => draw(e.target.value.trim().toLowerCase());
   $('#new').onclick = () => partyForm();
+  $('[data-csv]', el).onclick = () => download('contacts.csv', toCsv(cols.map((c) => ({ ...c })), rows));
+  $('[data-view]', el).onclick = () => { storeSet('st:tview:parties', asTable ? '0' : '1'); render(); };
 });
 route(/^party\/(\d+)$/, async (el, m, q) => {
   dirty('parties');
@@ -2523,7 +2811,7 @@ route(/^party\/(\d+)$/, async (el, m, q) => {
   if (!p) throw new Error('Contact not found.');
   const L = await GET(`/api/parties/${p.id}/ledger?from=${q.get('from') || ''}&to=${q.get('to') || ''}`);
   el.innerHTML = head(esc(p.name), `<button class="btn" id="edit">Edit</button><button class="btn" id="open">Opening balance</button><button class="btn danger" id="del">Delete</button>`) + `
-    <div class="kpis"><div class="kpi"><div class="l">Balance</div><div class="v ${L.closing >= 0 ? 'pos' : 'neg'}">${inr(Math.abs(L.closing))} ${L.closing >= 0 ? 'Dr' : 'Cr'}</div><div class="s">${L.closing >= 0 ? 'They owe you' : 'You owe them'}</div></div>
+    <div class="kpis"><div class="kpi"><div class="l">${L.closing > 0.005 ? "You'll get" : L.closing < -0.005 ? "You'll give" : 'Balance'}</div><div class="v ${L.closing >= 0 ? 'pos' : 'give'}">${inr(Math.abs(L.closing))}</div><div class="s">${L.closing > 0.005 ? 'They owe you' : L.closing < -0.005 ? 'You owe them' : 'Nothing due either way'}</div></div>
       <div class="kpi"><div class="l">Contact</div><div class="s">${esc(p.phone)} ${esc(p.email)}<br>${esc(p.gstin)} ${esc(p.state)}</div></div><span id="ptskpi"></span></div>
     <div id="vaada-box" class="no-print"></div><div id="offers-box" class="no-print"></div>
     <div class="panel"><form class="row" id="per"><input type="date" name="from" aria-label="From date" value="${L.from}" style="max-width:170px"><input type="date" name="to" aria-label="To date" value="${L.to}" style="max-width:170px"><button class="btn">Show</button><span class="spacer"></span><button type="button" class="btn" data-act="print">Print statement</button></form></div>
@@ -2534,7 +2822,7 @@ route(/^party\/(\d+)$/, async (el, m, q) => {
   if (p.kind !== 'supplier' && (!ME.view || ME.view.khata !== false)) vaadaParty($('#vaada-box'), p.id, '');
   offersParty($('#offers-box'), p);
   if (p.kind !== 'supplier' && (ME.org.loyalty || {}).on && seen('loyalty')) GET('/api/loyalty/' + p.id).then((x) => {
-    if (x.earns && $('#ptskpi')) $('#ptskpi').outerHTML = `<a class="kpi" href="#/loyalty?p=${p.id}"><div class="l">&#11088; Loyalty points</div><div class="v">${x.balance}</div><div class="s">worth ${inr(x.value)}</div></a>`;
+    if (x.earns && $('#ptskpi')) $('#ptskpi').outerHTML = `<a class="kpi" href="#/loyalty?p=${p.id}"><div class="l">${iconi('star')}Loyalty points</div><div class="v">${x.balance}</div><div class="s">worth ${inr(x.value)}</div></a>`;
   }).catch(() => {});
   $('#edit').onclick = () => partyForm(p);
   $('#open').onclick = () => modal('Opening balance', [{ k: 'amount', label: 'Amount (₹): positive = they owe you, negative = you owe them', type: 'number', wide: true }, { k: 'date', label: 'As on', type: 'date', value: ME.today }],
@@ -2591,7 +2879,7 @@ route(/^offers\/(\d+)$/, async (el, m) => {
       <div class="kpi"><div class="l">Wait (got an offer this week)</div><div class="v">${waiting.length}</div></div></div>
     <div class="panel flush">${table([{ h: 'Customer', f: (r) => `<a href="#/party/${r.party_id}">${esc(r.name)}</a><div class="muted small">${esc(r.phone)}</div>` },
       { h: '', f: (r) => `<a class="btn sm got" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener" data-sent="${r.party_id}">Send on WhatsApp</a>` }], ready,
-      { empty: d.sent ? 'Sent to everyone who agreed. 🎉' : 'No customer has agreed to offers yet. Open a customer and tap Ask on WhatsApp.' })}</div>
+      { empty: d.sent ? 'Sent to everyone who agreed.' : 'No customer has agreed to offers yet. Open a customer and tap Ask on WhatsApp.' })}</div>
     ${waiting.length ? `<details class="panel"><summary>Waiting (${waiting.length}): they got an offer in the last 7 days</summary>${table([{ h: 'Customer', f: (r) => esc(r.name) }, { h: 'From', f: (r) => fdate(r.wait_till) }], waiting)}</details>` : ''}`;
   const autoSet = (on) => api('PUT', `/api/offers/${m[1]}/auto`, { on }).then(() => render()).catch((e) => toast(e.message, 'err'));
   if ($('#of-pause')) $('#of-pause').onclick = () => autoSet(false);
@@ -2676,27 +2964,51 @@ function itemForm(i = {}) {
     dirty('items', 'accounts'); toast(i.id ? 'Item saved' : `${v.name} added`); render();
   }, { submit: i.id ? 'Save' : 'Add item' });
 }
+/* stock state of an item: out (none left), low (at or under its reorder level) or fine; services have none */
+const stockOf = (r) => (r.is_service ? 'svc' : (r.qty_on_hand || 0) <= 0 ? 'out' : r.reorder_level > 0 && r.qty_on_hand <= r.reorder_level ? 'low' : 'ok');
+const itemPhoto = (r) => (r.photo ? `<span class="av sq"><img src="/api/shop/photo?key=${esc(r.photo)}" alt="" loading="lazy"></span>` : avatar(r.name, 'sq'));
 route(/^items$/, async (el, m, q) => {
   dirty('items');
-  const rows = await master('items');
+  const rows = await master('items'), show = q.get('show') || '', hi = LANG === 'hi';
   const cols = [{ h: 'Item', k: 'name' }, { h: 'SKU', k: 'sku', cls: 'hide-sm' }, { h: 'Category', k: 'category', cls: 'hide-sm' }, { h: 'GST', k: 'gst_rate', f: (r) => r.gst_rate + '%', cls: 'hide-sm' },
     { h: 'Sale price', k: 'sale_price', num: 1, f: (r) => inr(shownPrice(r)) + (r.price_incl ? ' <span class="muted small">incl. GST</span>' : '') }, ...(ME.costs === false ? [] : [{ h: 'Avg cost', k: 'avg_cost', num: 1, f: (r) => inr(r.avg_cost), cls: 'hide-sm' }]),
     { h: 'In stock', k: 'qty_on_hand', num: 1, f: (r) => r.is_service ? '<span class="muted">service</span>' : `${qtyf(r.qty_on_hand)} ${esc(r.unit)}${altQty(r)}` },
     // promised to open sales orders, and what is still free to sell (shown once any order holds stock)
     ...(rows.some((r) => r.reserved > 0) ? [{ h: 'On orders', k: 'reserved', num: 1, f: (r) => (r.reserved ? qtyf(r.reserved) : '<span class="muted">—</span>'), cls: 'hide-sm' },
       { h: 'Free to sell', k: 'available', num: 1, f: (r) => (r.is_service ? '' : `<b class="${r.available < 0 ? 'neg' : ''}">${qtyf(r.available)}</b>`) }] : []), ...(ME.costs === false ? [] : [{ h: 'Value', k: 'stock_value', num: 1, f: (r) => inr(r.stock_value) }]), ...cfCols('item')];
-  el.innerHTML = head('Items', `${ME.can.items ? '<a class="btn" href="#/import/items">Import from Excel</a><button class="btn" id="variants">+ Sizes &amp; colours</button>' : ''}<button class="btn" id="csv">Export CSV</button><button class="btn primary" id="new">+ New item</button>`) +
-    `<div class="panel"><input id="search" placeholder="Search items…" style="max-width:320px"></div><div class="panel flush" id="list"></div>`;
-  const draw = (f) => { const r = rows.filter((x) => !f || (x.name + ' ' + x.sku + ' ' + x.category + ' ' + Object.values(x.extra || {}).join(' ')).toLowerCase().includes(f));
-    $('#list').innerHTML = table(cols, r, { onRow: true, empty: f ? 'No item matches your search.' : emptyCta('Add the products you sell. Then they come up in bills with price and GST filled in.', ME.can.items ? '<button class="btn primary" data-newitem>+ Add your first item</button> <a class="btn" href="#/import/items">Import from Excel</a>' : '') });
-    bindRows($('#list'), r, (x) => go('item/' + x.id)); const b = $('[data-newitem]', el); if (b) b.onclick = () => itemForm(); };
+  const n = { low: rows.filter((r) => stockOf(r) === 'low').length, out: rows.filter((r) => stockOf(r) === 'out').length, svc: rows.filter((r) => r.is_service).length };
+  const costs = ME.costs !== false, value = costs ? rows.reduce((t, r) => t + (r.stock_value || 0), 0) : 0;
+  const asTable = tableView('items');
+  const list = rows.filter((r) => !show || stockOf(r) === show);
+  el.innerHTML = head('Items', `<details class="more-menu"><summary class="btn" aria-label="More" title="Import, sizes & colours, download, table view">&#8943;</summary><div class="menu">
+      ${ME.can.items ? '<a href="#/import/items">Import from Excel</a><button type="button" class="btn" id="variants">+ Sizes &amp; colours</button>' : ''}<button type="button" class="btn" id="csv">Download (CSV)</button>
+      <button type="button" class="btn" data-view>${asTable ? 'Show as cards' : 'Show as table'}</button></div></details><button class="btn primary" id="new">+ New item</button>`) + `
+    ${rows.length ? `<div class="sumstrip">${costs ? `<div><span>Stock value</span><b>${inr0(value)}</b><small>${hi ? `${rows.length - n.svc} आइटम, लागत पर` : `${rows.length - n.svc} items, at cost`}</small></div>` : ''}
+      <a class="${n.low ? 'give' : ''}" href="#/items?show=low"><span>Low stock</span><b>${n.low}</b><small>${hi ? 'मँगाने का समय' : 'time to order'}</small></a>
+      <a class="${n.out ? 'late' : ''}" href="#/items?show=out"><span>Out of stock</span><b>${n.out}</b><small>${hi ? 'बेच नहीं सकते' : 'cannot be sold'}</small></a></div>
+    <div class="fchips"><a href="#/items" class="${show ? '' : 'on'}"><span>All</span><em>${rows.length}</em></a><a href="#/items?show=low" class="low ${show === 'low' ? 'on' : ''}"><span>Low stock</span><em>${n.low}</em></a>
+      <a href="#/items?show=out" class="late ${show === 'out' ? 'on' : ''}"><span>Out of stock</span><em>${n.out}</em></a>${n.svc ? `<a href="#/items?show=svc" class="${show === 'svc' ? 'on' : ''}"><span>Services</span><em>${n.svc}</em></a>` : ''}
+      ${n.low && ME.can.purchase && seen('purchase/PO') ? `<a class="act-chip" href="#/new/PO?reorder=1">${icon('cart')}<span>Order low stock</span></a>` : ''}</div>
+    <div class="lsearch"><input id="search" type="search" placeholder="Search items…" aria-label="Search items"></div>` : ''}<div id="list"></div>`;
+  const pill = (r) => { const st = stockOf(r); return st === 'svc' ? '<span class="pill svc">service</span>' : `<span class="pill ${st}">${qtyf(r.qty_on_hand)} ${esc(r.unit || '')}</span>`; };
+  const card = (r) => `${itemPhoto(r)}<div class="lm"><b>${esc(r.name)}</b><small>${[r.sku, r.category].filter(Boolean).map(esc).join(' · ') || `GST ${r.gst_rate}%`}</small></div>
+    <div class="la"><b>${inrp(shownPrice(r))}</b>${pill(r)}</div>`;
+  const draw = (f) => {
+    const r = list.filter((x) => !f || (x.name + ' ' + x.sku + ' ' + x.category + ' ' + x.barcode + ' ' + Object.values(x.extra || {}).join(' ')).toLowerCase().includes(f));
+    const empty = f ? '<div class="empty">No item matches your search.</div>' : show ? '<div class="empty">Nothing here. Good.</div>'
+      : emptyCta('Add the products you sell. Then they come up in bills with price and GST filled in.', ME.can.items ? '<button class="btn primary" data-newitem>+ Add your first item</button> <a class="btn" href="#/import/items">Import from Excel</a>' : '', 'box');
+    if (asTable) { $('#list').innerHTML = `<div class="panel flush">${table(cols, r, { onRow: true, empty })}</div>`; bindRows($('#list'), r, (x) => go('item/' + x.id)); }
+    else cardList($('#list'), r, card, (x) => go('item/' + x.id), { empty: `<div class="panel">${empty}</div>` });
+    const b = $('[data-newitem]', el); if (b) b.onclick = () => itemForm();
+  };
   draw('');
-  $('#search').oninput = (e) => draw(e.target.value.toLowerCase());
+  if ($('#search')) $('#search').oninput = (e) => draw(e.target.value.trim().toLowerCase());
   $('#new').onclick = () => itemForm();
   if ($('#variants')) $('#variants').onclick = variantMaker;
   if (takeNew(q)) itemForm();
   else if (q.get('variants') && ME.can.items) variantMaker();
   $('#csv').onclick = () => download('items.csv', toCsv(cols.map((c) => ({ ...c })), rows));
+  $('[data-view]', el).onclick = () => { storeSet('st:tview:items', asTable ? '0' : '1'); render(); };
 });
 /* ======================================================================= import items / contacts from Excel or CSV
    The file is read here (CSV, or the first sheet of an .xlsx), its columns matched by name (our template, or the usual headings
@@ -3247,7 +3559,7 @@ route(/^staff$/, async (el, m, q) => {
       { h: 'Days', num: 1, f: (s) => `${qtyf(s.pay.payable)}<div class="muted">A ${s.pay.A} · ½ ${s.pay.H}</div>` },
       { h: isNow ? 'Earned so far' : 'Salary', num: 1, f: (s) => inr0(s.pay.earned) }, { h: 'Advance due', num: 1, f: (s) => s.advance_due ? `<span class="neg">${inr0(s.advance_due)}</span>` : '<span class="muted">—</span>' },
       { h: '', f: (s) => s.paid ? `<a href="#/payslip/${s.paid.id}">${badge('paid')} ${inr0(s.paid.amount)}</a>` : s.active && s.pay.from ? `<a class="btn sm" href="#/staff/${s.id}?month=${month}&pay=1">Pay</a>` : '' }],
-    d.rows, { empty: emptyCta('Add your staff to mark attendance, give advances and pay salaries. Salary, advance and the books stay in step.', '<button class="btn primary" data-addfirst>+ Add staff</button>') })}</div>`;
+    d.rows, { empty: emptyCta('Add your staff to mark attendance, give advances and pay salaries. Salary, advance and the books stay in step.', '<button class="btn primary" data-addfirst>+ Add staff</button>', 'people') })}</div>`;
   const reload = () => render();
   $('#add').onclick = () => staffForm({}, reload);
   const af = $('[data-addfirst]', el); if (af) af.onclick = () => staffForm({}, reload);
@@ -3610,7 +3922,7 @@ async function wavePick(el, ids) {
   };
   el.innerHTML = head('Combined pick list', `<a class="btn" href="#/wave">Change orders</a>${wfOf().pick_mode === 'scan' ? '' : `<a class="btn" href="#/wave?print=1&ids=${esc(ids)}">Print</a>`}`) + `
     <div class="panel"><div id="wtop"></div>
-      <div class="row" style="margin-top:8px"><label class="pqty">Qty<input id="wqty" type="number" min="1" step="1" inputmode="numeric" value="1" aria-label="Pieces for the next scan"></label><input id="wscan" placeholder="Scan or type item code…" autocomplete="off" enterkeyhint="done" style="flex:1;min-width:0">${canCamera() ? '<button class="btn primary" id="wcam">📷 Scan</button>' : ''}</div>
+      <div class="row" style="margin-top:8px"><label class="pqty">Qty<input id="wqty" type="number" min="1" step="1" inputmode="numeric" value="1" aria-label="Pieces for the next scan"></label><input id="wscan" placeholder="Scan or type item code…" autocomplete="off" enterkeyhint="done" style="flex:1;min-width:0">${canCamera() ? `<button class="btn primary" id="wcam">${icon('camera')}<span>Scan</span></button>` : ''}</div>
       <div id="wto"></div><div id="wlog" class="pk-log" aria-live="polite"></div></div>
     <div class="panel"><h3 style="margin-top:0">Orders</h3><div id="worders" class="worders"></div></div>
     <div class="panel flush"><div class="tbl-wrap"><table class="t"><thead><tr><th>Bin</th><th>Item</th><th class="num">Picked / to pick</th><th>For order</th></tr></thead><tbody id="witems"></tbody></table></div></div>
@@ -3639,7 +3951,7 @@ ${ME.org.upi_id ? '' : '<div class="panel warnbox">Add your <b>UPI ID</b> in <a 
   const cols = [{ h: 'Name', f: (r) => `<b>${esc(r.name)}</b><div class="muted">${esc(r.phone || '')}</div>${r.pending ? ` <span class="badge b-partial">${r.pending} not sent</span>` : ''}${r.disputed ? ` <span class="badge b-unpaid">${r.disputed} disputed</span>` : ''}` },
     { h: 'Last entry', f: (r) => fdate(r.last_date), cls: 'hide-sm' },
     { h: 'Balance', num: 1, f: (r) => r.balance === 0 ? '<span class="muted">settled</span>' : `<span class="${r.balance > 0 ? 'pos' : 'neg'}">${inr(Math.abs(r.balance))}</span><div class="muted">${r.balance > 0 ? "you'll get" : "you'll give"}</div>` }];
-  const draw = (f) => { const r = k.rows.filter((x) => !f || (x.name + ' ' + x.phone).toLowerCase().includes(f)); $('#list').innerHTML = table(cols, r, { onRow: true, empty: f ? 'No match.' : emptyCta('Write down credit here. Each entry goes to the customer on WhatsApp, so both sides agree.', '<button class="btn primary" data-nk>+ Add first entry</button>') });
+  const draw = (f) => { const r = k.rows.filter((x) => !f || (x.name + ' ' + x.phone).toLowerCase().includes(f)); $('#list').innerHTML = table(cols, r, { onRow: true, empty: f ? 'No match.' : emptyCta('Write down credit here. Each entry goes to the customer on WhatsApp, so both sides agree.', '<button class="btn primary" data-nk>+ Add first entry</button>', 'people') });
     if ($('[data-nk]', el)) $('[data-nk]', el).onclick = () => $('#new').click(); bindRows($('#list'), r, (x) => go('khata/' + x.id)); };
   draw('');
   $('#search').oninput = (e) => draw(e.target.value.toLowerCase());
@@ -3681,7 +3993,7 @@ function sendDialog(o) {
     <div class="send-btns">${o.pdf ? '<button class="btn got big" id="sd-pdf" disabled>Preparing PDF…</button><button class="btn" id="sd-wa" disabled>Send link only</button>'
     : '<button class="btn got big" id="sd-wa" disabled>Send on WhatsApp</button>'}<button class="btn" id="sd-sms" disabled>SMS</button></div>
     ${o.pdf ? `<p class="muted small">${files ? 'Tap, choose <b>WhatsApp</b>, then the customer. The PDF goes with the message. The message is also copied: paste it if WhatsApp leaves it out.'
-    : 'The PDF is saved on this device first, then WhatsApp opens with the message: attach the PDF there (📎 → Document).'}</p>` : ''}
+    : 'The PDF is saved on this device first, then WhatsApp opens with the message: attach the PDF there (paperclip → Document).'}</p>` : ''}
     <div class="actions"><button class="btn" id="sd-close">${esc(o.later || 'Close')}</button></div></div></div>`;
   const close = () => { if (shut) return; shut = true; root.innerHTML = ''; document.removeEventListener('keydown', keys); if (o.closed) o.closed(); };
   const keys = (e) => { if (e.key === 'Escape') close(); };
@@ -3690,7 +4002,7 @@ function sendDialog(o) {
   const ready = () => {
     if (shut) return;
     $('#sd-wa').disabled = !msg; $('#sd-sms').disabled = !(msg && msg.sms_url);
-    if (o.pdf) { const b = $('#sd-pdf'); b.disabled = !(msg && file); if (file) b.textContent = '📄 Send PDF on WhatsApp'; }
+    if (o.pdf) { const b = $('#sd-pdf'); b.disabled = !(msg && file); if (file) b.textContent = 'Send PDF on WhatsApp'; }
   };
   const load = async () => {
     const my = ++seq; msg = null; ready();
@@ -3874,14 +4186,14 @@ const PT = {
     cfSend: (o) => `Send to ${esc(o)}`, back: 'Back', cfOk: (d) => `✓ You confirmed this balance on ${d}. Thank you!`,
     cfBad: (o, d, n) => `You told ${esc(o)} on ${d} that something is wrong: “${esc(n)}”. They will check and get back to you.`,
     cfNote: 'Your answer is saved with the date and time. Only the shop sees it.', cfWrite: 'Please write what is wrong.', cfGone: 'This link is not valid any more.',
-    vAsk: 'When will you pay?', vAskP: 'Pick a date and the shop will know. No interest.', vPriv: (n) => `Only ${esc(n)} sees your promise.`, vDateB: '📅 I will pick a date', vPlanB: '🧾 I will pay in instalments',
+    vAsk: 'When will you pay?', vAskP: 'Pick a date and the shop will know. No interest.', vPriv: (n) => `Only ${esc(n)} sees your promise.`, vDateB: 'I will pick a date', vPlanB: 'I will pay in instalments',
     vYours: 'Your promise', vSum: (a, d, link) => `<b>${a}</b> · by ${d} · ${link ? 'from your link' : 'noted by the shop'}`, vPaid: 'Paid so far', vChange: 'Change the date (only once)',
     vCall: (t) => `Need to change the date? ${t ? `Call ${t}.` : 'Talk to the shop.'}`, kKept: '✓ Paid on time', kBroken: '✗ Missed', kDue: 'Last day today', kOpen: (d) => `Due · ${d}`,
     vWhen: 'By which date will you pay?', vDays: ['Today', 'Tomorrow', 'Day after'], vMore: 'Other date…', vHow: 'How much will you pay?', vFull: (a) => `All ${a}`, vPart: 'Part of it',
     vMin: (a) => `At least ${a}`, vName: 'Your name (optional)', vConsent: (n, b) => `When you tap '${b}', the date, amount and name are saved with ${esc(n)}.`, vGo: 'Confirm promise', vBack: 'Back',
     vPick: 'Pick a date.', vMinErr: (a) => `Promise at least ${a}.`, vHowMany: 'In how many instalments?', vPlanLine: (a, n, f, l) => `${a} × ${n} · first ${f}, last ${l}`,
     vLastK: (a) => `Last instalment ${a} (the remainder is added to it)`, vPlanGo: 'Confirm instalments', vTooMany: 'Too many tries today. Please try again tomorrow.', vFail: 'Not saved. Please try again.',
-    vDone: '✅ <b>Promise confirmed!</b>', vByAmt: (d, a) => `<b>${a}</b> by ${d}`, vTell: 'Tell the shop on WhatsApp', vAuto: 'When you pay, this promise is marked done by itself.', vOk: 'OK',
+    vDone: '✓ <b>Promise confirmed!</b>', vByAmt: (d, a) => `<b>${a}</b> by ${d}`, vTell: 'Tell the shop on WhatsApp', vAuto: 'When you pay, this promise is marked done by itself.', vOk: 'OK',
     plans: { '2f': '2 instalments · every 15 days', '4w': '4 instalments · every week', '3m': '3 instalments · every month', '6w': '6 instalments · every week', '6m': '6 instalments · every month' } },
   hi: { ofFrom: 'ऑफ़र भेजने वाले', ofAsk: (n) => `क्या आप ${n} के ऑफ़र और छूट WhatsApp पर पाना चाहेंगे?`, ofHow: 'हफ़्ते में ज़्यादा से ज़्यादा एक। इसी पेज पर कभी भी बंद कर सकते हैं।',
     ofYes: 'हाँ, ऑफ़र भेजें', ofNo: 'नहीं, धन्यवाद', ofStillNo: 'बंद ही रखें', ofOn: (n) => `आपको ${n} के ऑफ़र WhatsApp पर मिलते हैं।`, ofStop: 'ऑफ़र बंद करें',
@@ -3899,14 +4211,14 @@ const PT = {
     cfSend: (o) => `${esc(o)} को भेजें`, back: 'वापस', cfOk: (d) => `✓ आपने ${d} को इस बकाया की पुष्टि की। धन्यवाद!`,
     cfBad: (o, d, n) => `आपने ${d} को ${esc(o)} को बताया कि कुछ गलत है: “${esc(n)}”। वे जाँच कर आपसे संपर्क करेंगे।`,
     cfNote: 'आपका जवाब तारीख और समय के साथ सेव होता है। इसे सिर्फ़ दुकानदार देखता है।', cfWrite: 'कृपया लिखें कि क्या गलत है।', cfGone: 'यह लिंक अब मान्य नहीं है।',
-    vAsk: 'कब तक देंगे?', vAskP: 'तारीख चुनें, दुकानदार को पता चल जाएगा। कोई ब्याज नहीं।', vPriv: (n) => `आपका वादा सिर्फ़ ${esc(n)} को दिखेगा।`, vDateB: '📅 मैं तारीख चुनता हूँ', vPlanB: '🧾 किस्तों में दूँगा',
+    vAsk: 'कब तक देंगे?', vAskP: 'तारीख चुनें, दुकानदार को पता चल जाएगा। कोई ब्याज नहीं।', vPriv: (n) => `आपका वादा सिर्फ़ ${esc(n)} को दिखेगा।`, vDateB: 'मैं तारीख चुनता हूँ', vPlanB: 'किस्तों में दूँगा',
     vYours: 'आपका वादा', vSum: (a, d, link) => `<b>${a}</b> · ${d} तक · ${link ? 'लिंक से' : 'दुकान ने लिखा'}`, vPaid: 'अब तक मिला', vChange: 'तारीख बदलें (सिर्फ़ एक बार)',
     vCall: (t) => `तारीख बदलनी है? ${t ? `${t} पर बात करें।` : 'दुकान से बात करें।'}`, kKept: '✓ समय पर मिला', kBroken: '✗ छूट गया', kDue: 'आज आखिरी दिन', kOpen: (d) => `बाकी · ${d}`,
     vWhen: 'किस तारीख तक देंगे?', vDays: ['आज', 'कल', 'परसों'], vMore: 'दूसरी तारीख…', vHow: 'कितना देंगे?', vFull: (a) => `पूरा ${a}`, vPart: 'कुछ हिस्सा',
     vMin: (a) => `कम से कम ${a}`, vName: 'आपका नाम (ज़रूरी नहीं)', vConsent: (n, b) => `'${b}' दबाने पर तारीख, रकम और नाम ${esc(n)} के पास सेव होंगे।`, vGo: 'वादा पक्का करें', vBack: 'वापस',
     vPick: 'तारीख चुनें।', vMinErr: (a) => `कम से कम ${a} का वादा करें।`, vHowMany: 'कितनी किस्तों में?', vPlanLine: (a, n, f, l) => `${a} × ${n} · पहली ${f}, आखिरी ${l}`,
     vLastK: (a) => `आखिरी किस्त ${a} (बची रकम उसमें जुड़ती है)`, vPlanGo: 'किस्तें पक्की करें', vTooMany: 'आज बहुत बार कोशिश हुई। कल फिर कोशिश करें।', vFail: 'सेव नहीं हुआ। फिर कोशिश करें।',
-    vDone: '✅ <b>वादा पक्का!</b>', vByAmt: (d, a) => `${d} तक <b>${a}</b>`, vTell: 'दुकान को WhatsApp पर बताएँ', vAuto: 'भुगतान करते ही यह वादा अपने आप पूरा हो जाएगा।', vOk: 'ठीक है',
+    vDone: '✓ <b>वादा पक्का!</b>', vByAmt: (d, a) => `${d} तक <b>${a}</b>`, vTell: 'दुकान को WhatsApp पर बताएँ', vAuto: 'भुगतान करते ही यह वादा अपने आप पूरा हो जाएगा।', vOk: 'ठीक है',
     plans: { '2f': '2 किस्त · हर 15 दिन', '4w': '4 किस्त · हर हफ़्ते', '3m': '3 किस्त · हर महीने', '6w': '6 किस्त · हर हफ़्ते', '6m': '6 किस्त · हर महीने' } },
   hl: { pay: (a) => `${a} UPI se pay karein`, dl: 'PDF download karein', making: 'PDF ban rahi hai…', balDue: (a, by) => `Baaki <b>${a}</b>${by ? `, ${by} tak` : ''}.`,
     sharedBy: (n) => `${esc(n)} ne SmartTrader ERP se bheja.`, badLink: 'Link valid nahi hai', offline: 'Aap offline hain', offDoc: 'Ye document dekhne ke liye internet chalu karein.',
@@ -3921,14 +4233,14 @@ const PT = {
     cfSend: (o) => `${esc(o)} ko bhejein`, back: 'Wapas', cfOk: (d) => `✓ Aapne ${d} ko ye baaki confirm kiya. Dhanyavaad!`,
     cfBad: (o, d, n) => `Aapne ${d} ko ${esc(o)} ko bataya ki kuch galat hai: “${esc(n)}”. Woh check karke aapse baat karenge.`,
     cfNote: 'Aapka jawaab date aur time ke saath save hota hai. Ise sirf shop dekhta hai.', cfWrite: 'Kripya likhein kya galat hai.', cfGone: 'Ye link ab valid nahi hai.',
-    vAsk: 'Kab tak denge?', vAskP: 'Tareekh chunein, shop ko pata chal jayega. Koi byaaj nahi.', vPriv: (n) => `Aapka vaada sirf ${esc(n)} ko dikhega.`, vDateB: '📅 Main tareekh chunta hoon', vPlanB: '🧾 Kisht mein dunga',
+    vAsk: 'Kab tak denge?', vAskP: 'Tareekh chunein, shop ko pata chal jayega. Koi byaaj nahi.', vPriv: (n) => `Aapka vaada sirf ${esc(n)} ko dikhega.`, vDateB: 'Main tareekh chunta hoon', vPlanB: 'Kisht mein dunga',
     vYours: 'Aapka vaada', vSum: (a, d, link) => `<b>${a}</b> · ${d} tak · ${link ? 'link se' : 'shop ne likha'}`, vPaid: 'Ab tak mila', vChange: 'Tareekh badlein (sirf ek baar)',
     vCall: (t) => `Tareekh badalni hai? ${t ? `${t} par baat karein.` : 'Shop se baat karein.'}`, kKept: '✓ Samay par mila', kBroken: '✗ Chhoot gaya', kDue: 'Aaj aakhri din', kOpen: (d) => `Baaki · ${d}`,
     vWhen: 'Kis tareekh tak denge?', vDays: ['Aaj', 'Kal', 'Parson'], vMore: 'Aur tareekh…', vHow: 'Kitna denge?', vFull: (a) => `Poora ${a}`, vPart: 'Kuch hissa',
     vMin: (a) => `Kam se kam ${a}`, vName: 'Aapka naam (zaroori nahi)', vConsent: (n, b) => `'${b}' dabane par tareekh, rakam aur naam ${esc(n)} ke paas save honge.`, vGo: 'Vaada pakka karein', vBack: 'Wapas',
     vPick: 'Tareekh chunein.', vMinErr: (a) => `Kam se kam ${a} ka vaada karein.`, vHowMany: 'Kitni kisht mein?', vPlanLine: (a, n, f, l) => `${a} × ${n} · pehli ${f}, aakhri ${l}`,
     vLastK: (a) => `Aakhri kisht ${a} (bachi rakam usme judti hai)`, vPlanGo: 'Kisht pakki karein', vTooMany: 'Aaj bahut baar koshish hui. Kal dobara try karein.', vFail: 'Save nahi hua. Dobara try karein.',
-    vDone: '✅ <b>Vaada pakka!</b>', vByAmt: (d, a) => `${d} tak <b>${a}</b>`, vTell: 'Shop ko WhatsApp par batayein', vAuto: 'Paisa dene par ye vaada apne aap poora ho jayega.', vOk: 'Theek hai',
+    vDone: '✓ <b>Vaada pakka!</b>', vByAmt: (d, a) => `${d} tak <b>${a}</b>`, vTell: 'Shop ko WhatsApp par batayein', vAuto: 'Paisa dene par ye vaada apne aap poora ho jayega.', vOk: 'Theek hai',
     plans: null },
 };
 let PUBL = 'en';
@@ -4260,7 +4572,7 @@ async function vaadaParty(box, pid, book) {
   box.innerHTML = `<div class="panel vparty">
     <div class="vstrip"><b>Promise record:</b> ${tot ? `${s.kept} kept · ${s.broken} broken (${s.pct}%) · ${s.broken90} broken in the last 90 days` : 'no record yet'}</div>
     ${opens.map((o) => `<div class="vopen" data-vid="${o.id}">${vaadaOpenCard(o)}${ME.can.khata ? '<button class="btn sm danger" type="button" data-vcancel>Cancel</button>' : ''}</div>`).join('')}
-    ${ME.can.khata && dueBooks.length ? '<button class="btn" type="button" data-vnew>✍ Note a promise from a call</button>' : ''}</div>`;
+    ${ME.can.khata && dueBooks.length ? `<button class="btn" type="button" data-vnew>${icon('pen')}<span>Note a promise from a call</span></button>` : ''}</div>`;
   const again = () => vaadaParty(box, pid, book);
   $$('[data-vcancel]', box).forEach((b) => b.onclick = () => cancelVaada(b.closest('[data-vid]').dataset.vid, again));
   const nb = $('[data-vnew]', box);
@@ -4302,7 +4614,7 @@ function shopVaadaSheet(d, books, after) {
     try {
       const r = await POST('/api/vaade', body);
       saved = true; toast('Promise saved');
-      el.innerHTML = `<div class="vok"><div class="vok-h">✅ <b>Promise saved</b></div><p class="muted">Send it to the customer on WhatsApp so they remember the date.</p>
+      el.innerHTML = `<div class="vok"><div class="vok-h">${iconi('check')}<b>Promise saved</b></div><p class="muted">Send it to the customer on WhatsApp so they remember the date.</p>
         <div class="wa-prev"><div class="wa-bubble">${waFormat(r.text)}</div></div>
         <a class="btn got big" href="${esc(r.whatsapp_url)}" target="_blank" rel="noopener" data-x>Send to customer</a></div>
         <div class="actions"><button type="button" class="btn" data-x>Later</button></div>`;
@@ -4408,7 +4720,7 @@ route(/^expenses$/, async (el, m, q) => {
   const rows = dbk.entries.filter((e) => e.ref_type === 'EXP');
   el.innerHTML = head('Expenses', `<button class="btn primary" id="new">+ Add expense</button>`) +
     `<div class="kpis">${exp.filter((a) => a.balance).map((a) => `<div class="kpi"><div class="l">${esc(a.name)}</div><div class="v">${inr0(a.balance)}</div></div>`).join('')}</div>
-    <div class="panel flush">${table([{ h: 'Date', f: (r) => fdate(r.date) }, { h: 'Expense', k: 'narration' }, { h: 'Amount', num: 1, f: (r) => inr(r.lines.reduce((s, l) => s + l.credit, 0)) }], rows, { empty: emptyCta('No expenses this year. Add rent, salary, electricity and more to see your real profit.', '<button class="btn primary" data-ne>+ Add expense</button>') })}</div>`;
+    <div class="panel flush">${table([{ h: 'Date', f: (r) => fdate(r.date) }, { h: 'Expense', k: 'narration' }, { h: 'Amount', num: 1, f: (r) => inr(r.lines.reduce((s, l) => s + l.credit, 0)) }], rows, { empty: emptyCta('No expenses this year. Add rent, salary, electricity and more to see your real profit.', '<button class="btn primary" data-ne>+ Add expense</button>', 'doc') })}</div>`;
   const form = () => expenseForm();
   $('#new').onclick = form;
   if ($('[data-ne]', el)) $('[data-ne]', el).onclick = form;
@@ -4506,7 +4818,7 @@ route(/^assets$/, async (el, m, q) => {
       { h: 'Method', cls: 'hide-sm', f: (a) => (a.method === 'wdv' ? `WDV ${a.rate}%` : `SLM ${a.life_years} yrs`) },
       { h: 'Depreciation', num: 1, cls: 'hide-sm', f: (a) => inr(a.depreciation) }, { h: 'Book value', num: 1, f: (a) => `<b>${inr(a.book_value)}</b>` },
       { h: '', f: (a) => a.sold_on ? `<span class="muted small">${a.sold_for ? 'sold' : 'scrapped'} ${fdate(a.sold_on)}</span>` : `<button class="btn sm" data-sell="${a.id}">Sell / scrap</button>` }],
-    A.rows, { empty: emptyCta('No fixed assets yet. Add the machines, furniture, computers and vehicles the business owns.', '<button class="btn primary" data-na>+ Add asset</button>') })}</div>
+    A.rows, { empty: emptyCta('No fixed assets yet. Add the machines, furniture, computers and vehicles the business owns.', '<button class="btn primary" data-na>+ Add asset</button>', 'box') })}</div>
     <div class="panel" id="dep"><div class="row"><h3 style="margin:0">Depreciation</h3><span class="spacer"></span><label class="f inline-f">Year<select id="depfy">${fys.map((y) => `<option value="${y}" ${y === fy ? 'selected' : ''}>${y.slice(0, 4)}-${String(+y.slice(2, 4) + 1).padStart(2, '0')}</option>`).join('')}</select></label></div>
       <div id="depbox"><span class="muted">Working out…</span></div></div>`;
   const depShow = async (y) => {
@@ -5552,7 +5864,7 @@ route(/^gate\/(in|out)$/, async (el, m, q) => {
       if (refSel && !v.party_id) { const p = parties.find((x) => x.name === refSel.party); if (p) v.party_id = p.id; }
       const g = await POST('/api/gate', { ...v, kind, party_id: +v.party_id || null, ref_doc_id: +v.ref_doc_id || null });
       toast(`${g.number} saved${g.bill_id ? ': matched to the purchase bill' : ''}`); render();
-    }, { submit: 'Save', intro: inward ? `<div class="row qrrow"><button type="button" class="btn" id="geqr">&#128247; Scan e-invoice QR</button>
+    }, { submit: 'Save', intro: inward ? `<div class="row qrrow"><button type="button" class="btn" id="geqr">${icon('camera')}<span>Scan e-invoice QR</span></button>
       <input id="geqrtxt" placeholder="or scan with a 2D scanner here" aria-label="e-invoice QR text" autocomplete="off"></div><p class="muted small" id="geqrnote"></p>` : '' });
     if (!inward) return;
     // the signed QR on a GST e-invoice carries the supplier's GSTIN, bill number, date, value and IRN
@@ -5601,7 +5913,7 @@ route(/^receive$/, async (el, m, q) => {
 async function receiveLanding(el) {
   const [r, parties] = await Promise.all([GET('/api/receive'), master('parties')]);
   const btn = (h) => `<a class="btn sm primary" href="#/receive?${h}">Receive</a>`;
-  el.innerHTML = head('Receive Goods', `<button class="btn" id="rqr">&#128247; Scan bill QR</button><a class="btn primary" href="#/receive?free=1">Goods without bill / order</a>`) + `
+  el.innerHTML = head('Receive Goods', `<button class="btn" id="rqr">${icon('camera')}<span>Scan bill QR</span></button><a class="btn primary" href="#/receive?free=1">Goods without bill / order</a>`) + `
     <p class="muted">Maal aaya? Choose what came, then scan every piece. Stock goes up as you save, and each item goes to its bin.</p>
     <div class="panel row qrrow"><input id="rqrtxt" placeholder="Or scan the e-invoice QR with a 2D scanner here" aria-label="e-invoice QR text" autocomplete="off"></div>
     ${r.gates.length ? `<div class="panel flush"><h2 class="ph">At the gate</h2>${table([
@@ -5668,7 +5980,7 @@ async function receiveScreen(el, [kind, id]) {
       <label class="f">Supplier bill / challan no.<input id="rref" maxlength="40" value="${esc((draft && draft.party_ref) || (ge && ge.challan_no) || '')}" ${kind === 'bill' ? 'disabled' : ''}></label>
     </div></div>
     <div class="panel rscanbar"><div class="row"><label class="pqty">Qty<input id="rqty" type="number" min="1" step="1" inputmode="numeric" value="1" aria-label="Pieces for the next scan"></label><input id="rscan" placeholder="Scan barcode / IMEI, or type a code and press Enter" autocomplete="off" enterkeyhint="go" aria-label="Scan">
-      <button type="button" class="btn" id="rcam" aria-label="Scan with camera">&#128247;</button>${free ? '<select id="radd" aria-label="Add an item"><option value="">+ Add item…</option>' + items.filter((i) => !i.is_service).map((i) => `<option value="${i.id}">${esc(i.name)}</option>`).join('') + '</select>' : ''}</div>
+      <button type="button" class="btn" id="rcam" aria-label="Scan with camera">${icon('camera')}</button>${free ? '<select id="radd" aria-label="Add an item"><option value="">+ Add item…</option>' + items.filter((i) => !i.is_service).map((i) => `<option value="${i.id}">${esc(i.name)}</option>`).join('') + '</select>' : ''}</div>
       <div class="rmsg" id="rmsg" role="status" aria-live="polite"></div><div class="rprog" id="rprog"></div></div>
     <div class="rlines" id="rlines"></div><datalist id="binlist"></datalist>
     <div class="row savebar"><label class="check"><input type="checkbox" id="rbins"> Put into bins <span class="muted small">(new bins are made when needed)</span></label>
@@ -5964,16 +6276,16 @@ route(/^shop$/, async (el, m, q) => {
         <div class="tabs" style="margin:0">${[['new', `New${pr.new_orders ? ` (${pr.new_orders})` : ''}`], ['accepted', 'Done'], ['declined', 'Declined']].map(([k, t]) => `<a href="#/shop?o=${k}" class="${k === tab ? 'on' : ''}">${t}</a>`).join('')}</div></div>
       <div class="so-list">${od.orders.map((o) => `<div class="so-card"><div class="row"><b>${o.number}</b><span class="muted small">${since(o.created_at)} ago</span><span class="spacer"></span><b>${rs(o.total)}</b></div>
         <div><b>${esc(o.name)}</b> · <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a> · <a target="_blank" rel="noopener" href="https://wa.me/91${esc(o.phone)}?text=${encodeURIComponent(`Namaste ${o.name} ji, ${ME.org.name} se. Aapka order ${o.number} mil gaya hai.`)}">WhatsApp</a></div>
-        ${o.address ? `<div class="muted small">📍 ${esc(o.address)}</div>` : ''}${o.note ? `<div class="muted small">📝 ${esc(o.note)}</div>` : ''}
+        ${o.address ? `<div class="muted small">${iconi('pin')}${esc(o.address)}</div>` : ''}${o.note ? `<div class="muted small">${iconi('note')}${esc(o.note)}</div>` : ''}
         <ul class="so-lines">${o.lines.map((l) => `<li>${l.qty} × ${esc(l.name)} <span class="muted">${rs(l.price)}</span></li>`).join('')}</ul>
         ${o.status === 'new' ? `<div class="row"><button class="btn sm danger" data-odec="${o.id}">Decline</button><span class="spacer"></span><button class="btn sm primary" data-oacc="${o.id}">Make Sales Order</button></div>`
-          : o.status === 'accepted' ? `<div class="small">✅ <a href="#/doc/${o.doc_id}">${esc(o.doc_number)}</a></div>` : `<div class="small muted">Declined${o.reason ? `: ${esc(o.reason)}` : ''}</div>`}</div>`).join('')
+          : o.status === 'accepted' ? `<div class="small">${iconi('check')}<a href="#/doc/${o.doc_id}">${esc(o.doc_number)}</a></div>` : `<div class="small muted">Declined${o.reason ? `: ${esc(o.reason)}` : ''}</div>`}</div>`).join('')
         || `<div class="empty">${tab === 'new' ? 'No new orders. When a customer orders from your link, it shows here.' : 'None yet.'}</div>`}</div></div>` : ''}
     <div class="panel flush"><div class="row" style="padding:12px 16px 0;flex-wrap:wrap;gap:8px"><h3 style="margin:0">Products</h3><span class="muted small">one card per design; its colours and sizes are chosen on the card</span><span class="spacer"></span>
         <input id="pfind" type="search" placeholder="Find a product" style="max-width:220px"></div>
       <div class="sp-own" id="plist">${pr.products.map((p, n) => { const on = p.variants.filter((v) => v.shown).length;
         return `<div class="sp-orow" data-name="${esc(p.key.toLowerCase())}">${ph(p, 'sp-oimg')}<div class="sp-oinfo"><b>${esc(p.key)}</b><div class="muted small">${range(p)} · ${p.variants.length > 1 ? `${p.variants.length} variants${p.dims.length ? ` (${p.dims.map((x) => `${x.values.length} ${x.name.toLowerCase()}`).join(' × ')})` : ''}` : 'single item'}${on && on < p.variants.length ? ` · <b>${on} shown</b>` : ''}</div>
-          <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${canItems ? `<label class="btn sm">📷 ${p.photo ? 'Change photo' : 'Add photo'}<input type="file" accept="image/*" data-photo="${n}" hidden></label>${p.photo ? `<button class="btn sm" data-nophoto="${n}">Remove photo</button>` : ''}` : ''}
+          <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${canItems ? `<label class="btn sm">${icon('camera')}<span>${p.photo ? 'Change photo' : 'Add photo'}</span><input type="file" accept="image/*" data-photo="${n}" hidden></label>${p.photo ? `<button class="btn sm" data-nophoto="${n}">Remove photo</button>` : ''}` : ''}
           ${p.variants.length > 1 ? `<button class="btn sm" data-vars="${n}">Colours &amp; sizes</button>` : ''}</div><div class="sp-vars" id="vars${n}" hidden></div></div>
           <label class="check sp-otog"><input type="checkbox" data-show="${n}" ${on ? 'checked' : ''} ${canItems ? '' : 'disabled'}> shown</label></div>`; }).join('') || '<div class="empty">Add items with a selling price first.</div>'}</div></div>
     <details class="panel" ${s.on ? '' : 'open'}><summary><b>Settings</b> <span class="muted small">on / off, WhatsApp number, note, stock</span></summary>
@@ -6100,19 +6412,19 @@ const SHOP_T = {
   hl: { search: 'Saaman khojein…', all: 'Sab', add: 'Cart mein daalein', out: 'Stock khatam', items: (n) => `${n} saaman`, cart: 'Cart dekhein', order: 'Order karein', name: 'Aapka naam',
     phone: 'Mobile number', addr: 'Pata (delivery ke liye)', note: 'Kuch aur? (optional)', send: 'Order bhejein', back: 'Wapas', total: 'Kul', none: 'Yeh rate list abhi band hai.',
     hint: 'Rate GST sahit. Final bill dukaan dega.', empty: 'Koi saaman nahi mila.', from: 'se shuru', choose: (d) => `${d} chunein`, pick: 'Pehle sab chunein',
-    done: (n) => `Order ${n} mil gaya! 🎉`, doneSub: 'Dukaan aapko jaldi call ya WhatsApp karegi.', wa: 'WhatsApp par bhi bhejein', share: 'Share', copied: 'Link copy ho gaya',
+    done: (n) => `Order ${n} mil gaya!`, doneSub: 'Dukaan aapko jaldi call ya WhatsApp karegi.', wa: 'WhatsApp par bhi bhejein', share: 'Share', copied: 'Link copy ho gaya',
     msg: (shop, n) => `Namaste ${shop}, maine order ${n} bheja hai:`, nameL: 'Naam', phoneL: 'Mobile', addrL: 'Pata', noteL: 'Note', remove: 'Hatayein', qty: 'Kitne',
     dims: { Colour: 'Rang', Size: 'Size', Option: 'Option' }, opts: (n) => `${n} option` },
   en: { search: 'Search…', all: 'All', add: 'Add to cart', out: 'Out of stock', items: (n) => `${n} item${n === 1 ? '' : 's'}`, cart: 'View cart', order: 'Place order', name: 'Your name',
     phone: 'Mobile number', addr: 'Address (for delivery)', note: 'Anything else? (optional)', send: 'Send order', back: 'Back', total: 'Total', none: 'This rate list is not available now.',
     hint: 'Prices include GST. The shop gives the final bill.', empty: 'Nothing found.', from: 'onwards', choose: (d) => `Choose ${d.toLowerCase()}`, pick: 'Choose all options first',
-    done: (n) => `Order ${n} received! 🎉`, doneSub: 'The shop will call or WhatsApp you soon.', wa: 'Also send on WhatsApp', share: 'Share', copied: 'Link copied',
+    done: (n) => `Order ${n} received!`, doneSub: 'The shop will call or WhatsApp you soon.', wa: 'Also send on WhatsApp', share: 'Share', copied: 'Link copied',
     msg: (shop, n) => `Hello ${shop}, I have placed order ${n}:`, nameL: 'Name', phoneL: 'Mobile', addrL: 'Address', noteL: 'Note', remove: 'Remove', qty: 'Qty',
     dims: { Colour: 'Colour', Size: 'Size', Option: 'Option' }, opts: (n) => `${n} option${n === 1 ? '' : 's'}` },
   hi: { search: 'खोजें…', all: 'सब', add: 'कार्ट में डालें', out: 'स्टॉक खत्म', items: (n) => `${n} सामान`, cart: 'कार्ट देखें', order: 'ऑर्डर करें', name: 'आपका नाम',
     phone: 'मोबाइल नंबर', addr: 'पता (डिलीवरी के लिए)', note: 'कुछ और? (ज़रूरी नहीं)', send: 'ऑर्डर भेजें', back: 'वापस', total: 'कुल', none: 'यह रेट लिस्ट अभी बंद है।',
     hint: 'रेट GST सहित। आखिरी बिल दुकान देगी।', empty: 'कुछ नहीं मिला।', from: 'से शुरू', choose: (d) => `${d} चुनें`, pick: 'पहले सब चुनें',
-    done: (n) => `ऑर्डर ${n} मिल गया! 🎉`, doneSub: 'दुकान आपको जल्दी कॉल या WhatsApp करेगी।', wa: 'WhatsApp पर भी भेजें', share: 'शेयर', copied: 'लिंक कॉपी हो गया',
+    done: (n) => `ऑर्डर ${n} मिल गया!`, doneSub: 'दुकान आपको जल्दी कॉल या WhatsApp करेगी।', wa: 'WhatsApp पर भी भेजें', share: 'शेयर', copied: 'लिंक कॉपी हो गया',
     msg: (shop, n) => `नमस्ते ${shop}, मैंने ऑर्डर ${n} भेजा है:`, nameL: 'नाम', phoneL: 'मोबाइल', addrL: 'पता', noteL: 'नोट', remove: 'हटाएं', qty: 'कितने',
     dims: { Colour: 'रंग', Size: 'साइज़', Option: 'विकल्प' }, opts: (n) => `${n} विकल्प` },
 };
@@ -6372,7 +6684,7 @@ route(/^recurring$/, async (el) => {
       { h: 'Customer gets it', cls: 'hide-sm', f: (r) => (r.type === 'BILL' ? '<span class="muted">—</span>' : esc(gets(r))) },
       { h: 'Last made', cls: 'hide-sm', f: (r) => (r.last_doc_id ? `<a href="#/doc/${r.last_doc_id}">${esc(r.last_number)}</a>` : '—') + (r.last_error ? `<div class="neg small">${esc(r.last_error)}</div>` : '') },
       { h: '', f: btns }],
-    rows, { empty: emptyCta('No recurring bills yet. Make a bill once and choose <b>Repeat: every month</b>. It is then made by itself and sent to the customer.', '<a class="btn primary" href="#/new/INV?repeat=month">+ New recurring bill</a>') })}</div>`;
+    rows, { empty: emptyCta('No recurring bills yet. Make a bill once and choose <b>Repeat: every month</b>. It is then made by itself and sent to the customer.', '<a class="btn primary" href="#/new/INV?repeat=month">+ New recurring bill</a>', 'doc') })}</div>`;
   const byId = (id) => rows.find((r) => r.id === +id);
   const act = (sel, fn) => $$(sel, el).forEach((b) => { b.onclick = async () => { try { await fn(b); } catch (e) { toast(e.message, 'err'); } }; });
   act('[data-stop]', async (b) => { if (!confirm('Stop this schedule? Bills already made stay as they are.')) return; await POST(`/api/recurring/${b.dataset.stop}/stop`); toast('Stopped'); render(); });
@@ -6494,7 +6806,7 @@ route(/^reminders$/, async (el) => {
       <p class="muted" style="padding:0 16px">Reminders go on a schedule: 3 days before the due date, on it, then 7, 15, 30 and 45 days late. A customer's own promise date pauses them; VIP customers only get gentle ones.${v.msme ? '' : ' Add your Udyam number in Settings to mention MSMED interest in 30+ day reminders.'}</p>
       ${table([{ h: 'Customer', f: who }, { h: 'Late', f: (r) => `${lateText(r)} ${toneBadge(r)}`, cls: 'hide-sm' }, { h: 'Due', num: 1, f: (r) => `<b>${inr(r.due)}</b><div class="muted">${r.bills} bill${r.bills === 1 ? '' : 's'}</div>` },
         { h: '', f: (r) => `<button class="btn sm got" data-rem="${r.party_id}">Send reminder</button>${r.days_late >= 30 && money ? ` <a class="btn sm" href="#/recovery/${r.party_id}">Recovery file</a>` : ''}` }],
-      due, { empty: 'Nothing to send today. 🎉' })}
+      due, { empty: 'Nothing to send today.' })}
       ${rest.length ? `<details class="vq-later"><summary>Scheduled and paused (${rest.length})</summary>${table([{ h: 'Customer', f: who },
         { h: 'Status', f: (r) => r.status === 'promised' ? `<span class="badge b-paid">promised ${inr(r.promise.amount)} by ${fdate(r.promise.on)}</span>`
           : r.status === 'sent' ? `sent ${fdate(r.last_sent.at.slice(0, 10))} (${esc(STEP_NAME[r.last_sent.step] || '')})${r.next_on ? `<div class="muted">next on ${fdate(r.next_on)}</div>` : ''}`
@@ -6640,7 +6952,7 @@ route(/^pack\/(\d+)$/, async (el, m) => {
   el.innerHTML = head(`Pick &amp; pack · ${esc(so.number)}`, `<a class="btn" href="#/doc/${so.id}">Back</a><a class="btn" href="#/shiplabel/${so.id}">Shipping label</a>`) + `
     <div class="panel"><p><b>${esc((so.party || {}).name || '')}</b>${(so.party || {}).city ? ' · ' + esc(so.party.city) : ''} · ${fdate(so.date)} · ${payChip(so)} <span id="pstate"></span></p>
       <p class="muted">Scan each piece's QR label as you pick it, or type the picked count on a line. Wrong design, colour or size, or more than ordered, is refused. What you scan is saved at once (the owner sees it too); stock goes out only when the Delivery Note is saved.</p>
-      <div class="row"><label class="pqty">Qty<input id="pqty" type="number" min="1" step="1" inputmode="numeric" value="1" aria-label="Pieces for the next scan"></label><input id="pscan" placeholder="Scan or type item code…" autocomplete="off" enterkeyhint="done" style="flex:1;min-width:0">${canCamera() ? '<button class="btn primary" id="pcam">📷 Scan</button>' : ''}</div>
+      <div class="row"><label class="pqty">Qty<input id="pqty" type="number" min="1" step="1" inputmode="numeric" value="1" aria-label="Pieces for the next scan"></label><input id="pscan" placeholder="Scan or type item code…" autocomplete="off" enterkeyhint="done" style="flex:1;min-width:0">${canCamera() ? `<button class="btn primary" id="pcam">${icon('camera')}<span>Scan</span></button>` : ''}</div>
       <p class="muted small" style="margin:6px 0 0">Many pieces of one design / colour / size: type the quantity, then scan once.</p>
       <div id="plog" class="pk-log" aria-live="polite"></div></div>
     <div class="panel flush"><div class="tbl-wrap"><table class="t"><thead><tr><th>Item</th><th class="num">Picked / ordered</th><th></th><th></th></tr></thead><tbody id="plines"></tbody></table></div></div>
@@ -6712,7 +7024,7 @@ route(/^shiplabel\/(\d+)$/, async (el, m, q) => {
   const pay = mode === 'prepaid' || due <= 0.5 ? '<div class="ship-cod prepaid">PREPAID</div>' : P.ship_cod !== false ? `<div class="ship-cod">COD ${inr(due)}</div>` : '';
   const pcs = d.lines.filter((l) => l.item_id && !l.is_service).reduce((s, l) => s + (+l.qty || 0), 0);
   const toBox = `<div class="ship-to"><div class="muted small">SHIP TO</div><b class="ship-name">${esc(p.name || '')}</b><div class="ship-addr">${esc(to).replace(/\n/g, '<br>')}</div>
-      ${P.ship_plain || P.ship_phone !== false ? (p.phone ? `<div class="ship-ph">📞 ${esc(p.phone)}</div>` : '') : ''}</div>`;
+      ${P.ship_plain || P.ship_phone !== false ? (p.phone ? `<div class="ship-ph">${iconi('phone')}${esc(p.phone)}</div>` : '') : ''}</div>`;
   // address only (Settings → Branding & print): nothing about what is inside or what it costs
   const one = P.ship_plain ? `<div class="ship ship-${size} ship-plain">${toBox}
     <div class="ship-from"><div class="muted small">FROM</div>${esc(from).replace(/\n/g, '<br>')}</div></div>` : `<div class="ship ship-${size}">
@@ -6831,10 +7143,10 @@ route(/^settings\/business$/, async (el, m, q) => {
   const on = (k) => (Object.hasOwn(S.modules || {}, k) ? !!S.modules[k] : modDefault(k));
   const D = S.item_defaults || {}, P0 = PACKS.find((p) => p.k === S.biz);
   el.innerHTML = head('Settings') + setTabs('settings/business') + `
-    ${q.get('applied') && P0 ? `<div class="panel okbox"><b>${P0.ico} Your app is set up for ${esc(P0.t)}.</b> The tools below are on. Switch anything on or off and tap Save; nothing is deleted.
+    ${q.get('applied') && P0 ? `<div class="panel okbox"><b>Your app is set up for ${esc(P0.t)}.</b> The tools below are on. Switch anything on or off and tap Save; nothing is deleted.
       ${q.get('next') === 'workflow' ? '<div class="row" style="margin-top:8px"><a class="btn sm primary" href="#/settings/workflow?preset=online">Next: orders &amp; dispatch set-up</a></div>' : ''}</div>` : ''}
     <div class="panel"><h2>1. What kind of business?</h2><p class="muted">Pick the closest one. Its tools, menu, dashboard and new-item settings follow; fine-tune below.</p>
-      <div class="packs">${PACKS.map((p) => `<button type="button" class="pack ${p.k === pick ? 'on' : ''}" data-pack="${p.k}" ${can2 ? '' : 'disabled'}><span class="pi" aria-hidden="true">${p.ico}</span>
+      <div class="packs">${PACKS.map((p) => `<button type="button" class="pack ${p.k === pick ? 'on' : ''}" data-pack="${p.k}" ${can2 ? '' : 'disabled'}><span class="pi" aria-hidden="true">${icon(p.ico)}</span>
         <span class="pt"><b>${esc(p.t)}</b><span class="muted small">${esc(p.hi)}</span><span class="small">${esc(p.about)}</span></span></button>`).join('')}</div></div>
     <form class="panel" id="bf"><div class="err" hidden></div>
       <h2>2. Tools on your menu</h2><p class="muted">On = in the menu for everyone (a role or user can still get a smaller menu: Settings → Roles / Users). Off = hidden; its data stays.</p>
@@ -6954,7 +7266,7 @@ route(/^jobs$/, async (el, m, q) => {
         <div class="muted small">${esc(j.number)} · ${esc(j.party || '')}${j.phone ? ' · ' + esc(j.phone) : ''}</div></div>${jobChip(j.status)}</div>
       <div class="dk-items">${esc(j.problem.slice(0, 140))}</div>
       <div class="muted small">${fdate(j.date)}${j.promised ? ` · promised ${fdate(j.promised)}` : ''}${j.late ? ' · <span class="neg">late</span>' : ''}${j.estimate ? ` · estimate ${inr(j.estimate)}` : ''}${j.advance ? ` · advance ${inr(j.advance)}` : ''}${j.invoice ? ` · billed ${esc(j.invoice)}` : ''}</div></a>`).join('')
-      : `<div class="panel">${emptyCta('Open a job card when a customer hands over a phone, AC, bike or anything to repair. Track it, update them on WhatsApp, and bill it with the parts used.', ME.can.sales ? '<button class="btn primary" data-newjob>+ New job card</button>' : '')}</div>`}</div>`;
+      : `<div class="panel">${emptyCta('Open a job card when a customer hands over a phone, AC, bike or anything to repair. Track it, update them on WhatsApp, and bill it with the parts used.', ME.can.sales ? '<button class="btn primary" data-newjob>+ New job card</button>' : '', 'box')}</div>`}</div>`;
   $$('[data-st]', el).forEach((b) => b.onclick = () => go('jobs?status=' + b.dataset.st));
   $('#jq').onsubmit = (e) => { e.preventDefault(); go(`jobs?status=${st}&q=${encodeURIComponent(e.target.q.value.trim())}`); };
   if ($('#newjob')) $('#newjob').onclick = () => jobForm();
@@ -7007,7 +7319,7 @@ route(/^job\/(\d+)$/, async (el, m) => {
 const PAY_OPTS = [['', 'Not said'], ['cod', 'COD (cash on delivery)'], ['prepaid', 'Prepaid']];
 const payModeOf = (d) => d.pay_mode || (d.type === 'INV' ? (d.balance > 0.5 ? 'cod' : 'prepaid') : d.paid > 0 && d.paid >= d.total - 0.5 ? 'prepaid' : '');
 const payChip = (d) => { const m = payModeOf(d); return m === 'prepaid' ? '<span class="pchip pre">PREPAID</span>' : m === 'cod' ? `<span class="pchip cod">COD ${inr(d.type === 'INV' ? d.balance : d.total)}</span>` : '<span class="pchip none">Payment not said</span>'; };
-const shipText = (d) => (d.ship === 'shipped' ? `🚚 Shipped${d.courier ? ' via ' + esc(d.courier) : ''}${d.awb ? ' · ' + esc(d.awb) : ''}` : d.ship === 'delivered' ? '✅ Delivered' : d.ship === 'rto' ? '↩️ Returned by courier (RTO)' : '📦 Packed, not shipped');
+const shipText = (d) => (d.ship === 'shipped' ? `${iconi('truck')}Shipped${d.courier ? ' via ' + esc(d.courier) : ''}${d.awb ? ' · ' + esc(d.awb) : ''}` : d.ship === 'delivered' ? `${iconi('check')}Delivered` : d.ship === 'rto' ? `${iconi('return')}Returned by courier (RTO)` : `${iconi('box')}Packed, not shipped`);
 const wfOf = () => (ME.org.workflow || {});
 const trackLink = (r) => { const c = (wfOf().couriers || []).find((x) => x.name === r.courier); return c && c.url && r.awb ? c.url.replace(/\{awb\}/g, encodeURIComponent(r.awb)) : ''; };
 const fillMsg = (tpl, r) => String(tpl || '').replace(/\{(\w+)\}/g, (m0, k) => {
@@ -7034,7 +7346,7 @@ route(/^dispatch$/, async (el, m, q) => {
         <div class="muted small">${tab === 'pack' || tab === 'picked' || tab === 'confirm' ? `<a href="#/doc/${r.id}">${esc(r.number)}</a>` : `<a href="#/doc/${r.id}">${esc(r.number)}</a>${r.order_no ? ' · order ' + esc(r.order_no) : ''}`} · ${r.age ? r.age + ' day' + (r.age > 1 ? 's' : '') + ' old' : 'today'}${r.phone ? ' · ' + esc(r.phone) : ''}</div></div>
       <div class="dk-pay">${tab === 'done' ? (r.ship === 'rto' ? '<span class="pchip none">RTO</span>' : '<span class="pchip pre">Delivered</span>') : `<select data-pm="${r.id}" aria-label="Payment" class="pm-${r.pay_mode || 'none'}">${PAY_OPTS.map(([v, t]) => `<option value="${v}" ${r.pay_mode === v ? 'selected' : ''}>${v === 'cod' ? 'COD ' + inr(r.total) : v === 'prepaid' ? 'Prepaid' : 'Payment?'}</option>`).join('')}</select>`}</div></div>
       <div class="dk-items">${r.items.slice(0, 4).map((x) => `${esc(x.item)} <b>× ${qtyf(x.qty)}</b>`).join(' · ')}${r.items.length > 4 ? ` · +${r.items.length - 4} more` : ''} <span class="muted">(${qtyf(r.pcs)} pcs)</span></div>
-      ${r.address ? `<div class="muted small">📍 ${esc(r.address)}</div>` : '<div class="neg small">No address yet: add it on the customer page before shipping.</div>'}`;
+      ${r.address ? `<div class="muted small">${iconi('pin')}${esc(r.address)}</div>` : '<div class="neg small">No address yet: add it on the customer page before shipping.</div>'}`;
     const acts = {
       confirm: `<a class="btn sm got" target="_blank" rel="noopener" href="${waTo(r.phone, fillMsg(W.msg_confirm, r))}">WhatsApp to confirm</a><button class="btn sm primary" data-ok="${r.id}">Customer confirmed ✓</button>`,
       pack: `${canPack ? `<a class="btn sm primary" href="#/pack/${r.id}">Pick &amp; pack (scan)</a>` : ''}${W.pick_mode === 'scan' ? '' : `<a class="btn sm" href="#/picklist/${r.id}">${W.pick_mode === 'paper' ? 'Print pick list' : 'Pick list'}</a>`}<a class="btn sm" href="#/shiplabel/${r.id}">Label</a>${r.picked ? `<span class="pchip none">picked ${qtyf(r.picked)}/${qtyf(r.pcs)}</span>` : ''}`,
@@ -7054,7 +7366,7 @@ route(/^dispatch$/, async (el, m, q) => {
     shipped: 'No parcel is on the way.', done: 'Nothing delivered or returned in the last 30 days.' }[tab];
   el.innerHTML = head('Dispatch Desk', `${ME.can.sales ? '<a class="btn primary" href="#/new/SO">+ New order</a>' : ''}${tab === 'pack' && list.length > 1 && canPack ? `<a class="btn" href="#/wave?ids=${list.map((r) => r.id).join(',')}">Pick all together (scan)</a>` : ''}${CR.connected && B.shipped.some((r) => r.sr) ? '<button class="btn" id="dksync">Refresh tracking</button>' : ''}${CR.connected && tab === 'shipped' ? '<button class="btn" id="dkndr">Failed deliveries</button>' : ''}${ME.can.settings ? '<a class="btn" href="#/settings/workflow">Set up</a>' : ''}`) + `
     ${paidOnly ? `<div class="panel okbox">Showing only orders paid in advance (prepaid) that are not with the courier yet. <a href="#/dispatch?tab=${tab}">Show all orders</a></div>`
-      : B.counts.paid_waiting ? `<div class="panel dk-paid"><a href="#/dispatch?paid=1&tab=${tab}">💰 <b>${B.counts.paid_waiting}</b> paid order${B.counts.paid_waiting === 1 ? '' : 's'} not dispatched yet</a></div>` : ''}
+      : B.counts.paid_waiting ? `<div class="panel dk-paid"><a href="#/dispatch?paid=1&tab=${tab}">${iconi('coins')}<b>${B.counts.paid_waiting}</b> paid order${B.counts.paid_waiting === 1 ? '' : 's'} not dispatched yet</a></div>` : ''}
     <div class="seg seg-wrap dk-tabs">${tabs.map(([k, t]) => `<button type="button" data-tab="${k}" class="${k === tab ? 'on' : ''}">${t}${k !== 'done' ? ` <span class="badge">${B.counts[k]}</span>` : ''}</button>`).join('')}</div>
     ${list.length > 5 ? '<div class="panel"><input id="dkq" placeholder="Find by name, phone, order or tracking no…" autocomplete="off"></div>' : ''}
     ${!ordersOn() && ME.can.settings ? '<div class="panel warnbox">Orders &amp; dispatch is not switched on, so Sales Orders stay hidden from the menu in Simple mode. <a href="#/settings/workflow">Set it up (1 minute)</a></div>' : ''}
@@ -7645,12 +7957,12 @@ route(/^tables$/, async (el) => {
   }
   const areas = [...new Set(b.tables.map((t) => t.area || ''))];
   const running = b.tables.filter((t) => t.order);
-  el.innerHTML = head('Tables (Restaurant)', `${ME.can.finance ? '<a class="btn" href="#/restaurant-live">Owner dashboard</a>' : ''}<a class="btn" href="#/kitchen">Kitchen screen</a><a class="btn" href="#/kots">KOT log</a><button class="btn" id="tprinter" title="Thermal printer for KOTs">🖨 Printer</button>${canSet ? '<a class="btn" href="#/table-qr">Table QR</a><button class="btn" id="tmore">+ Tables</button>' : ''}`) + dineAsksHtml(asks) + floorLegend(b.tables) + `
+  el.innerHTML = head('Tables (Restaurant)', `${ME.can.finance ? '<a class="btn" href="#/restaurant-live">Owner dashboard</a>' : ''}<a class="btn" href="#/kitchen">Kitchen screen</a><a class="btn" href="#/kots">KOT log</a><button class="btn" id="tprinter" title="Thermal printer for KOTs">${icon('printer')}<span>Printer</span></button>${canSet ? '<a class="btn" href="#/table-qr">Table QR</a><button class="btn" id="tmore">+ Tables</button>' : ''}`) + dineAsksHtml(asks) + floorLegend(b.tables) + `
     <div class="kpis"><div class="kpi"><div class="l">Running</div><div class="v">${running.length} / ${b.tables.length}</div><div class="s">tables with an open order</div></div>
       <div class="kpi"><div class="l">On the tables now</div><div class="v">${inr(running.reduce((x, t) => x + t.order.amount, 0))}</div><div class="s">not billed yet</div></div></div>
     ${areas.map((a) => `${a ? `<h3 class="tarea">${esc(a)}</h3>` : ''}<div class="tgrid">${b.tables.filter((t) => (t.area || '') === a).map((t) => `<a class="ttile ${t.order ? 'busy' : ''} fs-${t.state || 'free'}" href="#/table/${t.id}"><span class="fstate">${FLOOR[t.state || 'free'][0]}${t.state === 'cooking' && t.kitchen && t.kitchen.oldest ? ' · ' + since(t.kitchen.oldest) : ''}</span>
       <b>${esc(t.name)}</b>${t.order ? `<span class="tamt">${inr(t.order.amount)}</span><span class="muted small">${since(t.order.opened_at)} &middot; ${t.order.items} item${t.order.items === 1 ? '' : 's'}</span>`
-        : `<span class="muted small">Free${t.seats ? ` &middot; ${t.seats} seats` : ''}</span>`}${kotDraft(t.id).length ? '<span class="tnew">not sent</span>' : ''}${t.asks && !['pay', 'bill', 'help', 'asked'].includes(t.state) ? `<span class="tnew">&#128276; ${t.asks} from QR</span>` : ''}</a>`).join('')}</div>`).join('')}`;
+        : `<span class="muted small">Free${t.seats ? ` &middot; ${t.seats} seats` : ''}</span>`}${kotDraft(t.id).length ? '<span class="tnew">not sent</span>' : ''}${t.asks && !['pay', 'bill', 'help', 'asked'].includes(t.state) ? `<span class="tnew">${iconi('bell')}${t.asks} from QR</span>` : ''}</a>`).join('')}</div>`).join('')}`;
   wireDineAsks(el, () => render());
   window.__tablesSig = JSON.stringify([b, asks]);
   if ($('#tprinter')) $('#tprinter').onclick = () => printerDialog().catch((e) => toast(e.message, 'err'));
@@ -7677,7 +7989,7 @@ route(/^table\/(\d+)$/, async (el, m) => {
   const addItem = (id, qty = 1) => { const ex = draft.find((d) => d.item_id === id && !d.note); if (ex) ex.qty = r2(ex.qty + qty); else draft.push({ item_id: id, qty, note: '' }); save(); drawOrder(); };
   el.innerHTML = head(`Table ${esc(x.table.name)}`, `<a class="btn" href="#/tables">All tables</a>`) + `
     <div class="posgrid">
-      <div><div class="panel"><div class="row"><input id="mq" class="grow" placeholder="Search the menu" autocomplete="off"><button class="btn" id="tvoice" title="Speak the order">&#127908; Bolkar</button></div>
+      <div><div class="panel"><div class="row"><input id="mq" class="grow" placeholder="Search the menu" autocomplete="off"><button class="btn" id="tvoice" title="Speak the order">${icon('mic')}<span>Bolkar</span></button></div>
         ${cats.length ? `<div class="chips" id="mcats"><button type="button" class="chip on" data-c="">All</button>${cats.map((c) => `<button type="button" class="chip" data-c="${esc(c)}">${esc(c)}</button>`).join('')}</div>` : ''}</div>
         <div class="mgrid" id="mgrid"></div></div>
       <div class="panel pos-pay" id="order"></div>
@@ -8109,10 +8421,10 @@ async function voiceOrder(items, onAdd) {
   let root = $('#voice-root');
   if (!root) { root = document.createElement('div'); root.id = 'voice-root'; document.body.appendChild(root); }
   const lang = storeGet('st:voice') || (LANG === 'hi' ? 'hi-IN' : 'hi-IN');
-  root.innerHTML = `<div class="modal-bg"><div class="modal voice" role="dialog" aria-label="Speak the order"><h2>&#127908; Speak a bill</h2>
+  root.innerHTML = `<div class="modal-bg"><div class="modal voice" role="dialog" aria-label="Speak the order"><h2>Speak a bill</h2>
     <p class="muted small">Say the items one after another: <b>"do kilo cheeni, ek litre tel, paanch sabun"</b>. Rupees work too: <b>"50 rupaye ki mirchi"</b>.</p>
     <p class="muted small" lang="hi">बोलिए: "दो किलो चीनी, एक लीटर तेल, पांच साबुन"। थोड़ा रुककर अगला सामान बोलें।</p>
-    ${SpeechRec ? `<div class="row vmicrow"><button type="button" class="btn primary big" id="vmic">&#127908; Tap and speak</button>
+    ${SpeechRec ? `<div class="row vmicrow"><button type="button" class="btn primary big" id="vmic">${icon('mic')}<span>Tap and speak</span></button>
       <select id="vlang" aria-label="Language you speak in"><option value="hi-IN" ${lang === 'hi-IN' ? 'selected' : ''}>हिंदी / Hinglish</option><option value="en-IN" ${lang === 'en-IN' ? 'selected' : ''}>English (India)</option></select></div>`
       : '<p class="panel warnbox small">Speaking needs Chrome or Edge. Type the order below instead.</p>'}
     <label class="f wide">Heard <span class="muted">(fix or type here)</span><textarea id="vtext" rows="3" placeholder="do kilo cheeni, ek litre tel, paanch sabun"></textarea></label>
@@ -8148,7 +8460,7 @@ async function voiceOrder(items, onAdd) {
   const mic = $('#vmic');
   if (!mic) { $('#vtext').focus(); return; }
   $('#vlang').onchange = () => storeSet('st:voice', $('#vlang').value);
-  const label = () => { mic.innerHTML = on ? '&#9209; Stop' : '&#127908; Tap and speak'; mic.classList.toggle('listening', on); };
+  const label = () => { mic.innerHTML = on ? icon('stop') + '<span>Stop</span>' : icon('mic') + '<span>Tap and speak</span>'; mic.classList.toggle('listening', on); };
   mic.onclick = () => {
     if (on) { try { rec.stop(); } catch (e) { /* stopped */ } return; }
     rec = new SpeechRec(); rec.lang = $('#vlang').value; rec.interimResults = true; rec.continuous = true;
@@ -8210,13 +8522,26 @@ route(/^pos$/, async (el) => {
   let method = saved.method || 'cash', custId = customers.some((p) => p.id === saved.cust) ? saved.cust : walkin && walkin.id;
   const keep = () => storeSet(draftKey, JSON.stringify({ cart, method, cust: custId }));
   let freq = {}; try { freq = JSON.parse(storeGet(freqKey) || '{}') || {}; } catch (e) { freq = {}; }
-  const quick = () => Object.entries(freq).sort((a, b) => b[1] - a[1]).map(([id]) => byId.get(+id)).filter(Boolean).slice(0, 10);
+  const quick = () => Object.entries(freq).sort((a, b) => b[1] - a[1]).map(([id]) => byId.get(+id)).filter(Boolean).slice(0, 15);
+  // tiles to tap: what this till sells most, filled up from the rest of the items; or every item, or one category
+  const tileKey = 'st:postiles:' + ME.org.id, cats = [...new Set(items.map((i) => i.category).filter(Boolean))].sort((a, b) => a.localeCompare(b)).slice(0, 12);
+  let tileMode = storeGet(tileKey) || 'best';
+  if (tileMode !== 'best' && tileMode !== 'all' && !cats.includes(tileMode)) tileMode = 'best';
+  const byName = (a, b) => a.name.localeCompare(b.name), inStock = (i) => (i.is_service || (i.qty_on_hand || 0) > 0 ? 1 : 0);
+  const tileList = () => {
+    if (tileMode !== 'best') return items.filter((i) => tileMode === 'all' || i.category === tileMode).sort((a, b) => inStock(b) - inStock(a) || byName(a, b)).slice(0, 120);
+    const top = quick(), seen = new Set(top.map((i) => i.id));
+    return [...top, ...items.filter((i) => !seen.has(i.id)).sort((a, b) => inStock(b) - inStock(a) || byName(a, b))].slice(0, 15);
+  };
+  const touch = matchMedia('(pointer: coarse)').matches;   // on a phone the scan box is not focused after a tap: the keyboard would cover the tiles
+  const refocus = () => { if (!touch) scan.focus(); };
   const custLabel = (p) => p.name + (p.phone ? ' · ' + p.phone : '');
   const methods = [['cash', 'Cash'], ['upi', 'UPI'], ['bank', 'Card / Bank'], ['split', 'Split'], ...(limits().no_credit ? [] : [['credit', 'Credit (Khata)']])];
   if (!methods.some(([k]) => k === method)) method = 'cash';
+  const barMethods = methods.filter(([k]) => ['cash', 'upi', 'credit'].includes(k)).map(([k, t]) => [k, k === 'credit' ? 'Khata' : t]);
   el.innerHTML = head('Quick Bill', `<a class="btn" href="#/sales/INV">All invoices</a>`) + `
     <div class="posgrid">
-      <div>
+      <div class="posl">
         <div class="panel"><div class="row">
           <label class="f grow">Customer (name or phone)<input id="custq" list="pos-cust" autocomplete="off" value="${esc(custLabel(customers.find((p) => p.id === custId) || { name: '' }))}"></label>
           <button type="button" class="btn" id="newcust" style="align-self:flex-end">+ New customer</button>
@@ -8224,10 +8549,11 @@ route(/^pos$/, async (el) => {
           <datalist id="pos-cust">${customers.map((p) => `<option value="${esc(custLabel(p))}"></option>`).join('')}</datalist>
           <div class="row possearch" style="margin-top:10px"><div class="grow acwrap"><input id="scan" class="scan" placeholder="Scan a barcode, or type an item name or code" autocomplete="off" autofocus
               role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="posac" aria-label="Scan or search item"><div class="acl" id="posac" role="listbox" hidden></div></div>
-            ${canCamera() ? '<button class="btn" id="cam" title="Scan with camera">📷 Camera</button>' : ''}<button class="btn" id="voice" title="Speak the order">&#127908; Bolkar</button></div>
-          <div class="posfav" id="posfav"></div></div>
-        <div class="panel flush" id="cart" aria-live="polite"></div>
+            ${canCamera() ? `<button class="btn" id="cam" title="Scan with camera">${icon('camera')}<span>Camera</span></button>` : ''}<button class="btn" id="voice" title="Speak the order">${icon('mic')}<span>Bolkar</span></button></div>
+          <div class="ptiles-h" id="ptilesh"></div><div class="ptiles" id="posfav"></div></div>
       </div>
+      <div class="posr">
+      <div class="panel flush bill" id="cart" aria-live="polite"></div>
       <div class="panel pos-pay">
         <div class="totals" id="ptot" style="width:100%"></div>
         <div class="seg" id="method" role="group" aria-label="Payment">${methods.map(([k, t]) => `<button type="button" data-m="${k}" class="${k === method ? 'on' : ''}" aria-pressed="${k === method}">${t}</button>`).join('')}</div>
@@ -8239,12 +8565,14 @@ route(/^pos$/, async (el) => {
           <label class="f">Card / Bank (₹)<input id="sp_bank" type="number" step="any" min="0" inputmode="decimal"></label></div>
         <div id="change" class="muted" role="status"></div><div id="posqr"></div>${cfDefs('doc', 'sales').length ? `<div class="form">${cfInputs('doc', {}, 'sales')}</div>` : ''}
         <div class="warnbox cwarn" id="cwarn" role="status" hidden></div>
-        <button class="btn primary big" id="done">Complete sale <span class="hide-sm">(F9)</span></button>
-        <button type="button" class="btn small" id="clearbill">Clear bill</button>
+        <button class="btn act big" id="done">Complete sale <span class="hide-sm">(F9)</span></button>
         <div class="err" id="perr" role="alert" hidden></div>
       </div>
+      </div>
     </div>
-    <div class="posbar" id="posbar"><span id="pbtot"></span><button class="btn primary" id="pbgo">Pay</button></div>
+    <div class="posbar" id="posbar" hidden><div class="pbt" id="pbtot"></div>
+      <div class="pbm" id="pbm" role="group" aria-label="Payment">${barMethods.map(([k, t]) => `<button type="button" data-m="${k}" class="${k === method ? 'on' : ''}" aria-pressed="${k === method}">${t}</button>`).join('')}</div>
+      <button type="button" class="btn act" id="pbgo">Complete sale</button></div>
 `;
   const scan = $('#scan'), ac = $('#posac');
   const lineGross = (l) => r2(l.qty * l.rate * (1 - (l.disc || 0) / 100));
@@ -8267,21 +8595,31 @@ route(/^pos$/, async (el) => {
   };
   const toPayNow = () => { const t = totals(); return r2(t.total - ptsMost(t.total) * (LOY.point_value || 0)); };
   const splitSum = () => r2(['cash', 'upi', 'bank'].reduce((s, k) => s + (+$('#sp_' + k).value || 0), 0));
+  const drawTileHead = () => {
+    $('#ptilesh').innerHTML = items.length ? `<div class="fchips" role="group" aria-label="Items to tap">${[['best', 'Best sellers'], ['all', 'All items']].map(([k, t]) => `<button type="button" data-tm="${k}" class="${k === tileMode ? 'on' : ''}" aria-pressed="${k === tileMode}">${t}</button>`).join('')}${cats.map((c) => `<button type="button" data-tm="${esc(c)}" class="${c === tileMode ? 'on' : ''}" aria-pressed="${c === tileMode}" data-keep>${esc(c)}</button>`).join('')}</div>`
+      : `<p class="muted small">No items yet. <a href="#/items">Add your items</a> to sell them here with one tap.</p>`;
+  };
   const drawFav = () => {
-    const q = quick();
-    $('#posfav').innerHTML = q.length ? `<span class="muted small">Often sold:</span>${q.map((i) => `<button type="button" class="chip" data-fav="${i.id}">${esc(i.name)}</button>`).join('')}` : '';
+    const inCart = new Map(cart.map((l) => [l.item_id, l.qty]));
+    $('#posfav').innerHTML = tileList().map((i) => {
+      const q = inCart.get(i.id), has = (i.qty_on_hand || 0) > 0;
+      return `<button type="button" class="ptile${q ? ' in' : ''}" data-fav="${i.id}">${i.photo ? `<img src="/api/shop/photo?key=${esc(i.photo)}" alt="" loading="lazy">` : ''}<b data-keep>${esc(i.name)}</b>
+        <span class="pl"><span class="pp">${inrp(shownPrice(i))}</span>${i.is_service ? '' : has ? `<span class="ps" data-keep>${qtyf(i.qty_on_hand)} ${esc(i.unit || '')}</span>` : '<span class="ps out">Out of stock</span>'}</span>${q ? `<span class="qb" data-keep>${qtyf(q)}</span>` : ''}</button>`;
+    }).join('');
   };
   const draw = () => {
-    $('#cart').innerHTML = cart.length ? `<div class="tbl-wrap"><table class="t lines poslines"><thead><tr><th>Item</th><th>Qty</th><th class="num">Rate</th><th class="num">Disc %</th><th class="num">Amount</th><th></th></tr></thead><tbody>${cart.map((l, i) => {
+    const nq = cart.reduce((a, l) => a + l.qty, 0);
+    $('#cart').innerHTML = `<div class="billh"><b>Bill</b>${cart.length ? `<span class="muted small" data-keep>${LANG === 'hi' ? `${cart.length} आइटम · ${qtyf(nq)} मात्रा` : `${cart.length} item${cart.length === 1 ? '' : 's'} · ${qtyf(nq)} qty`}</span><button type="button" class="btn sm" data-clear>Clear bill</button>` : ''}</div>` + (cart.length ? `<ul class="blines poslines">${cart.map((l, i) => {
         const it = byId.get(l.item_id) || {}, low = !it.is_service && l.qty > (it.qty_on_hand || 0);
-        return `<tr${i === cart.length - 1 ? ' class="justadded"' : ''}>
-        <td><b>${esc(l.name)}</b><div class="muted small">${esc(l.code)} · GST ${l.gst_rate}%${l.incl ? ' incl.' : ''}${it.is_service ? '' : ` · <span class="${low ? 'neg' : ''}">stock ${qtyf(it.qty_on_hand || 0)} ${esc(l.unit || '')}${low ? ' (short)' : ''}</span>`}</div></td>
-        <td class="c-n"><div class="qstep"><button type="button" class="btn sm" data-dec="${i}" aria-label="One less">&minus;</button><input type="number" step="any" min="0" inputmode="decimal" value="${l.qty}" data-q="${i}" aria-label="Quantity of ${esc(l.name)}"><button type="button" class="btn sm" data-inc="${i}" aria-label="One more">+</button></div></td>
-        <td class="num"><input type="number" step="any" min="0" inputmode="decimal" value="${l.rate}" data-r="${i}" style="width:90px" aria-label="Rate"></td>
-        <td class="num"><input type="number" step="any" min="0" max="100" inputmode="decimal" value="${l.disc || ''}" data-d="${i}" style="width:64px" aria-label="Discount %" placeholder="0"></td>
-        <td class="num" data-amt="${i}">${inr(lineTotal(l))}</td><td><button class="btn sm danger" data-x="${i}" aria-label="Remove ${esc(l.name)}">&times;</button></td></tr>`;
-      }).join('')}</tbody></table></div>`
-      : '<div class="empty"><b>Start the bill.</b><br>Scan a barcode, type an item name above, or tap an item under “Often sold”.</div>';
+        return `<li class="bl${i === cart.length - 1 ? ' justadded' : ''}">
+        <div class="b1"><b data-keep>${esc(l.name)}</b><span class="ba" data-amt="${i}">${inr(lineTotal(l))}</span><button type="button" class="bx" data-x="${i}" aria-label="Remove ${esc(l.name)}">&times;</button></div>
+        <div class="b2"><div class="qstep"><button type="button" class="btn sm" data-dec="${i}" aria-label="One less">&minus;</button><input type="number" step="any" min="0" inputmode="decimal" value="${l.qty}" data-q="${i}" aria-label="Quantity of ${esc(l.name)}"><button type="button" class="btn sm" data-inc="${i}" aria-label="One more">+</button></div>
+          <label class="br"><span>Rate</span><input type="number" step="any" min="0" inputmode="decimal" value="${l.rate}" data-r="${i}" aria-label="Rate"></label>
+          <label class="bd"><span>Disc %</span><input type="number" step="any" min="0" max="100" inputmode="decimal" value="${l.disc || ''}" data-d="${i}" aria-label="Discount %" placeholder="% off"></label></div>
+        <div class="b3" data-keep>${esc(l.code)} · GST ${l.gst_rate}%${l.incl ? ' incl.' : ''}${it.is_service ? '' : ` · <span class="${low ? 'neg' : ''}">${LANG === 'hi' ? 'स्टॉक' : 'stock'} ${qtyf(it.qty_on_hand || 0)} ${esc(l.unit || '')}${low ? (LANG === 'hi' ? ' (कम)' : ' (short)') : ''}</span>`}</div></li>`;
+      }).join('')}</ul>`
+      : '<div class="empty"><b>Start the bill.</b><br>Scan a barcode, search by name, or tap an item.</div>');
+    if (toEnd) { const bl = $('#cart .blines'); if (bl) bl.scrollTop = bl.scrollHeight; toEnd = false; }   // the line just added shows, even in a long bill
     drawTotals();
     drawFav();
     keep();
@@ -8289,16 +8627,18 @@ route(/^pos$/, async (el) => {
   const drawTotals = () => {
     const t = totals(), used = ptsMost(t.total), pv = r2(used * (LOY.point_value || 0)), toPay = r2(t.total - pv);
     const disc = r2(cart.reduce((s, l) => s + r2(l.qty * l.rate) - lineGross(l), 0));
-    $('#ptot').innerHTML = `<div><span>Items</span><span>${cart.length} (${qtyf(cart.reduce((s, l) => s + l.qty, 0))} qty)</span></div>${disc > 0 ? `<div><span>Discount</span><span>&minus;${inr(disc)}</span></div>` : ''}<div><span>Taxable</span><span>${inr(t.taxable)}</span></div>
+    $('#ptot').innerHTML = `${disc > 0 ? `<div><span>Discount</span><span>&minus;${inr(disc)}</span></div>` : ''}<div><span>Taxable</span><span>${inr(t.taxable)}</span></div>
       <div><span>GST</span><span>${inr(t.tax)}</span></div><div class="grand"><span>Total</span><span>${inr(t.total)}</span></div>
-      ${pv > 0 ? `<div><span>&#11088; ${used} points</span><span>&minus;${inr(pv)}</span></div><div class="grand"><span>To pay</span><span>${inr(toPay)}</span></div>` : ''}`;
+      ${pv > 0 ? `<div><span>${iconi('star')}${used} points</span><span>&minus;${inr(pv)}</span></div><div class="grand"><span>To pay</span><span>${inr(toPay)}</span></div>` : ''}`;
     $('#posbar').hidden = !cart.length;
-    $('#pbtot').innerHTML = `<b>${inr(toPay)}</b> <span class="muted small">${cart.length} item${cart.length === 1 ? '' : 's'}</span>`;
+    $('#pbtot').innerHTML = `<b>${inr(toPay)}</b><span class="muted small" data-keep>${LANG === 'hi' ? `${cart.length} आइटम` : `${cart.length} item${cart.length === 1 ? '' : 's'}`}</span>`;
+    const go = $('#pbgo'), inBar = barMethods.some(([k]) => k === method);
+    go.textContent = inBar ? 'Complete sale' : 'Pay';
     const pbox = $('#pospts');
     pbox.hidden = !(pts && pts.on && pts.earns);
     if (!pbox.hidden) pbox.innerHTML = pts.can_use
-      ? `<label class="check"><input type="checkbox" id="useps" ${usePts ? 'checked' : ''}> <span>&#11088; Use points: <b>${pts.balance}</b> (worth ${inr(pts.value)})<small class="help">Up to ${LOY.max_pct}% of a bill.</small></span></label>`
-      : `<p class="muted small">&#11088; ${pts.balance} loyalty point${pts.balance === 1 ? '' : 's'}${pts.balance > 0 && LOY.min_points ? ` (usable from ${LOY.min_points})` : ''}</p>`;
+      ? `<label class="check"><input type="checkbox" id="useps" ${usePts ? 'checked' : ''}> <span>${iconi('star')}Use points: <b>${pts.balance}</b> (worth ${inr(pts.value)})<small class="help">Up to ${LOY.max_pct}% of a bill.</small></span></label>`
+      : `<p class="muted small">${iconi('star')}${pts.balance} loyalty point${pts.balance === 1 ? '' : 's'}${pts.balance > 0 && LOY.min_points ? ` (usable from ${LOY.min_points})` : ''}</p>`;
     const recv = $('#recv');
     if (document.activeElement !== recv) recv.value = ['credit', 'split'].includes(method) ? '' : toPay || '';
     $('#recvw').hidden = ['credit', 'split'].includes(method);
@@ -8312,7 +8652,9 @@ route(/^pos$/, async (el) => {
     else $('#posqr').innerHTML = method === 'upi' ? '<p class="muted">Add your UPI ID in Settings to show a QR here.</p>' : '';
   };
   const lineOf = (it, qty) => ({ item_id: it.id, name: it.name, code: labelCode(it), qty, rate: it.price_incl ? it.sale_price_incl : it.sale_price, incl: !!it.price_incl, gst_rate: it.gst_rate, unit: it.unit, disc: 0 });
+  let toEnd = false;
   const put = (it, n) => {
+    toEnd = true;
     const line = cart.find((l) => l.item_id === it.id);
     if (line) { line.qty = Math.round((line.qty + n) * 1000) / 1000; cart.splice(cart.indexOf(line), 1); cart.push(line); }   // a repeat scan adds to its line, shown last
     else cart.push(lineOf(it, n));
@@ -8369,7 +8711,12 @@ route(/^pos$/, async (el) => {
   });
   ac.addEventListener('mousedown', (e) => { const o = e.target.closest('[data-k]'); if (!o) return; e.preventDefault(); put(hits[+o.dataset.k], 1); scan.value = ''; closeAc(); flash(true); draw(); scan.focus(); });
   scan.addEventListener('blur', () => setTimeout(closeAc, 150));
-  $('#posfav').addEventListener('click', (e) => { const b = e.target.closest('[data-fav]'); if (b) { put(byId.get(+b.dataset.fav), 1); flash(true); draw(); scan.focus(); } });
+  $('#posfav').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-fav]'); if (!b) return;
+    put(byId.get(+b.dataset.fav), 1); flash(true); draw(); refocus();
+    const t = $(`#posfav [data-fav="${b.dataset.fav}"] .qb`); if (t) t.classList.add('pop');
+  });
+  $('#ptilesh').addEventListener('click', (e) => { const b = e.target.closest('[data-tm]'); if (!b) return; tileMode = b.dataset.tm; storeSet(tileKey, tileMode); drawTileHead(); drawFav(); });
   $('#cart').addEventListener('input', (e) => {
     const d = e.target.dataset, i = +(d.q ?? d.r ?? d.d);
     if (Number.isNaN(i) || !cart[i]) return;
@@ -8383,14 +8730,17 @@ route(/^pos$/, async (el) => {
   $('#cart').addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
     const d = b.dataset;
+    if (d.clear !== undefined) { if (cart.length && !confirm(LANG === 'hi' ? `इस बिल से सभी ${cart.length} आइटम हटाएँ?` : `Remove all ${cart.length} items from this bill?`)) return; cart.length = 0; draw(); refocus(); return; }
     if (d.x !== undefined) cart.splice(+d.x, 1);
     else if (d.inc !== undefined) cart[+d.inc].qty = Math.round((cart[+d.inc].qty + 1) * 1000) / 1000;
     else if (d.dec !== undefined) { const l = cart[+d.dec]; l.qty = Math.max(0, Math.round((l.qty - 1) * 1000) / 1000); if (!l.qty) cart.splice(+d.dec, 1); }
     else return;
     draw();
   });
-  const setMethod = (m) => { method = m; $$('#method button').forEach((b) => { b.classList.toggle('on', b.dataset.m === m); b.setAttribute('aria-pressed', b.dataset.m === m); }); draw(); posRisk(); };
+  const setMethod = (m) => { method = m; $$('#method button, #pbm button').forEach((b) => { b.classList.toggle('on', b.dataset.m === m); b.setAttribute('aria-pressed', b.dataset.m === m); }); draw(); posRisk(); };
   $('#method').onclick = (e) => { const m = e.target.dataset.m; if (m) setMethod(m); };
+  // the bar on a phone: UPI shows the QR on screen for the customer to scan; the sale is completed from the bar
+  $('#pbm').onclick = (e) => { const m = e.target.dataset.m; if (!m) return; setMethod(m); if (m === 'upi') { const q = $('#posqr'); if (q) q.scrollIntoView({ behavior: 'smooth', block: 'center' }); } };
   $('#recv').oninput = drawTotals;
   $('#splitw').addEventListener('input', drawTotals);
   // the customer: typed by name or phone; the list fills the box
@@ -8419,8 +8769,7 @@ route(/^pos$/, async (el) => {
   };
   $('#pospts').addEventListener('change', (e) => { if (e.target.id === 'useps') { usePts = e.target.checked; draw(); } });
   if ($('#cam')) $('#cam').onclick = () => cameraScan(add);
-  $('#clearbill').onclick = () => { if (cart.length && !confirm(`Remove all ${cart.length} items from this bill?`)) return; cart.length = 0; draw(); scan.focus(); };
-  $('#pbgo').onclick = () => { $('.pos-pay').scrollIntoView({ behavior: 'smooth' }); };
+  $('#pbgo').onclick = () => { if (barMethods.some(([k]) => k === method)) complete(); else $('.pos-pay').scrollIntoView({ behavior: 'smooth' }); };
   // bolkar bill: each line found goes on the cart with the quantity said
   $('#voice').onclick = () => voiceOrder(items, (got) => {
     for (const g of got) { const it = byId.get(g.item_id); if (it) put(it, g.qty); }
@@ -8456,10 +8805,12 @@ route(/^pos$/, async (el) => {
         if (d.queued) { cart.length = 0; draw(); scan.focus(); toast('No internet: this bill is kept on this device and is sent when you are online (see Outbox). It is not final until then.', 'info'); return; }
         dirty('items', 'accounts', 'parties');
         for (const l of lines) { const it = byId.get(l.item_id); if (it && !it.is_service) it.qty_on_hand = r2((it.qty_on_hand || 0) - l.qty); }
+        saleTick(d.total, d.number);
         printReceipt(d, method, received);
         cart.length = 0; method = methods[0][0] === 'cash' ? 'cash' : method; ['cash', 'upi', 'bank'].forEach((k) => { $('#sp_' + k).value = ''; });
-        setMethod('cash'); scan.focus();
-        toast(`${d.number} saved · ${inr(d.total)}${d.balance > 0 ? ` · ${inr(d.balance)} on Khata` : ''}${d.points && d.points.earned ? ` · ${d.points.earned} points earned` : ''}`);
+        setMethod('cash'); refocus();
+        const more = [d.balance > 0 ? (LANG === 'hi' ? `${inr(d.balance)} खाते में` : `${inr(d.balance)} on Khata`) : '', d.points && d.points.earned ? (LANG === 'hi' ? `${d.points.earned} पॉइंट मिले` : `${d.points.earned} points earned`) : ''].filter(Boolean);
+        if (more.length) toast(`${d.number} · ${more.join(' · ')}`);
         if (pts) loadPts();
       } catch (err) {
         if (err.status === 409 && err.data.credit_warning) return creditSheet(err.data.credit_warning, { yes: () => { body.credit_ok = true; save(); }, cash: () => setMethod('cash') });
@@ -8477,14 +8828,32 @@ route(/^pos$/, async (el) => {
   };
   document.addEventListener('keydown', keys);
   window.addEventListener('hashchange', () => document.removeEventListener('keydown', keys), { once: true });
-  draw(); scan.focus(); loadPts(); if (cart.length) toast(`Your unsaved bill is back (${cart.length} item${cart.length === 1 ? '' : 's'}).`, 'info');
+  drawTileHead(); draw(); refocus(); loadPts(); if (cart.length) toast(`Your unsaved bill is back (${cart.length} item${cart.length === 1 ? '' : 's'}).`, 'info');
 });
+/* one sound card for the page: a browser allows only a few, and a till beeps all day */
+let audio = null;
+const sound = () => { if (!audio) audio = new (window.AudioContext || window.webkitAudioContext)(); if (audio.state === 'suspended') audio.resume(); return audio; };
+function tone(freq, at, len, vol = 0.16, type = 'sine') {
+  const a = sound(), o = a.createOscillator(), g = a.createGain(), t = a.currentTime + at;
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.012); g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+  o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + len + 0.02);
+}
 function beep(ok) {
   try {
-    const a = new (window.AudioContext || window.webkitAudioContext)(), o = a.createOscillator();
-    o.frequency.value = ok ? 1400 : 300; o.connect(a.destination); o.start(); o.stop(a.currentTime + (ok ? 0.07 : 0.25));
+    if (ok) tone(1400, 0, 0.07, 0.12, 'square'); else tone(300, 0, 0.25, 0.14, 'square');
     if (navigator.vibrate) navigator.vibrate(ok ? 40 : [80, 40, 80]);
   } catch (e) { /* no audio */ }
+}
+/* a sale done: a tick that draws itself with the amount, and a two-note ding the counter can hear */
+function saleTick(total, number) {
+  const w = document.createElement('div');
+  w.className = 'saletick'; w.setAttribute('role', 'status');
+  w.innerHTML = `<div><svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="32" cy="32" r="29"/><path d="M19 33.5l8.5 8.5L45.5 23"/></svg><b data-keep>${inr(total)}</b><small>${LANG === 'hi' ? 'बिक्री पूरी' : 'Sale complete'} · <span data-keep>${esc(number || '')}</span></small></div>`;
+  document.body.appendChild(w);
+  setTimeout(() => w.remove(), 1700);
+  try { tone(1046.5, 0, 0.22); tone(1568, 0.1, 0.42); } catch (e) { /* no audio */ }
+  if (navigator.vibrate) navigator.vibrate([30, 60, 30]);
 }
 /* a scanned label the app does not know yet (the shop's own QR with the product written in it, a supplier barcode):
    choose the item once; the label is remembered and works from then on in orders, picking and receiving */
@@ -8638,7 +9007,7 @@ async function referBox() {
   const hi = LANG === 'hi';
   const text = hi ? `मैं अपनी दुकान का बिल, स्टॉक और खाता SmartTrader पर चलाता हूँ। आप भी ${30 + r.extra_days} दिन फ़्री आज़माएँ: ${r.link}`
     : `I run my shop's billing, stock and khata on SmartTrader. Try it free for ${30 + r.extra_days} days: ${r.link}`;
-  return `<div class="panel refer"><div class="refer-h"><span class="refer-ico" aria-hidden="true">🎁</span><div>
+  return `<div class="panel refer"><div class="refer-h"><span class="refer-ico" aria-hidden="true">${icon('gift')}</span><div>
       <h2>${hi ? 'दुकानदार दोस्त को बुलाएँ, 1 महीना फ़्री पाएँ' : 'Invite a shop, get a month free'}</h2>
       <p class="muted">${hi ? `उन्हें ${30 + r.extra_days} दिन का फ़्री ट्रायल मिलेगा। जब वे पहला प्लान लेंगे, आपको ${r.reward_days} दिन फ़्री मिलेंगे।`
         : `They get a ${30 + r.extra_days}-day free trial. When they buy their first plan, you get ${r.reward_days} days free.`}</p></div></div>
