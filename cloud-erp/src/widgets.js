@@ -177,12 +177,12 @@ export const WIDGETS = {
   receivables: { cat: 'Finance', label: 'To receive', area: 'reports', alt: 'finance', size: 1, link: 'reports/ageing', async run(c) {
     const r = await one(c, `SELECT COALESCE(SUM(total - paid), 0) AS v, COALESCE(SUM(CASE WHEN COALESCE(due_date, date) < ?2 THEN total - paid END), 0) AS late,
       COUNT(CASE WHEN COALESCE(due_date, date) < ?2 THEN 1 END) AS n FROM docs WHERE org_id = ?1 AND type = 'INV' AND status IN ('unpaid','partial')`, c.org.id, today());
-    return { kind: 'kpi', value: R(r.v), sub: r.n ? `₹${R(r.late).toLocaleString('en-IN')} late on ${r.n} bills` : 'nothing late', tone: r.n ? 'warn' : '' };
+    return { kind: 'kpi', value: R(r.v), late: R(r.late), late_n: r.n, sub: r.n ? `₹${R(r.late).toLocaleString('en-IN')} late on ${r.n} bill${r.n === 1 ? '' : 's'}` : 'nothing late', tone: r.n ? 'warn' : '' };
   } },
   payables: { cat: 'Finance', label: 'To pay', area: 'reports', alt: 'finance', size: 1, link: 'reports/ageing?kind=payable', async run(c) {
     const r = await one(c, `SELECT COALESCE(SUM(total - paid), 0) AS v, COALESCE(SUM(CASE WHEN COALESCE(due_date, date) <= ?2 THEN total - paid END), 0) AS soon
       FROM docs WHERE org_id = ?1 AND type = 'BILL' AND status IN ('unpaid','partial')`, c.org.id, addDays(today(), 7));
-    return { kind: 'kpi', value: R(r.v), sub: `₹${R(r.soon).toLocaleString('en-IN')} due within 7 days` };
+    return { kind: 'kpi', value: R(r.v), soon: R(r.soon), sub: `₹${R(r.soon).toLocaleString('en-IN')} due within 7 days` };
   } },
   expenses: { cat: 'Finance', label: 'Expenses', area: 'reports', alt: 'finance', size: 1, link: 'expenses', down: true, async run(c, p) {
     const sum = (rows) => rows.filter((r) => r.type === 'expense' && r.sys !== 'cogs').reduce((s, r) => s + r.dr - r.cr, 0);

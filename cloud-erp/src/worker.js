@@ -58,7 +58,7 @@ import { dineBoard, addTables, removeTable, tableDetail, sendKot, voidLine, move
   dineRequests, acceptRequest, answerRequest, kitchen, kotStatus, dineQr, saveDineSettings, newTableQr, guestBill, settleRequest, dineToday, kitchenLink, kitchenDisplay, kitchenDisplaySet,
   dineMenu, dineSoldOut, dineFood, kitchenMenu, kitchenSoldOut } from './dine.js';
 import { rzpSettings, rzpSave, rzpOff, guestPayOnline, rzpWebhook } from './dinepay.js';
-import { shopOf, publicShop, publicPhoto, placeOrder, shopProducts, showProduct, savePhoto, deletePhoto, shopOrders, acceptOrder, declineOrder } from './shop.js';
+import { shopOf, publicShop, publicPhoto, placeOrder, shopProducts, showProduct, savePhoto, deletePhoto, shopOrders, acceptOrder, declineOrder, ownerPhoto, photoOf, photoRows } from './shop.js';
 import { secondStep, twoStepStart, twoStepEnable, twoStepDisable, newBackupCodes, twoStepReset, requireTwoStep, stepUp, loginStatement, signInHistory,
   closeBusiness, cancelClose, purgeClosed, purgeOrg, notOwnerWhileClosing } from './security.js';
 import { workbook } from './xlsx.js';
@@ -868,13 +868,19 @@ router.add('GET', '/api/parties', async (c) => {
   const u = c.user, money = ['masters', 'finance', 'khata', 'reports'].some((a) => canView(u, a));
   const custs = money || canView(u, 'sales'), supps = money || canView(u, 'purchase');
   if (!custs && !supps) throw forbidden('Your role cannot see this. Ask the owner.');
-  const { results } = await c.db.prepare(`SELECT * FROM parties WHERE org_id = ? ${kind === 'customer' ? "AND kind IN ('customer','both')" : kind === 'supplier' ? "AND kind IN ('supplier','both')" : ''}
+  // the list shows when each party last bought, sold or paid, and (to those who handle money) what is late on their bills
+  const [bal, [{ results }, docs, pays]] = await Promise.all([money ? rep.partyBalances(c.db, c.org.id) : {}, c.db.batch([
+    c.db.prepare(`SELECT * FROM parties WHERE org_id = ? ${kind === 'customer' ? "AND kind IN ('customer','both')" : kind === 'supplier' ? "AND kind IN ('supplier','both')" : ''}
       ${custs && supps ? '' : custs ? "AND kind != 'supplier'" : "AND kind != 'customer'"}
-      AND (? = '' OR name LIKE ? OR phone LIKE ?)${cf.sql} ORDER BY name LIMIT 1000`).bind(c.org.id, q.get('q') || '', `%${q.get('q') || ''}%`, `%${q.get('q') || ''}%`, ...cf.args).all();
-  const bal = money ? await rep.partyBalances(c.db, c.org.id) : {};
+      AND (? = '' OR name LIKE ? OR phone LIKE ?)${cf.sql} ORDER BY name LIMIT 1000`).bind(c.org.id, q.get('q') || '', `%${q.get('q') || ''}%`, `%${q.get('q') || ''}%`, ...cf.args),
+    c.db.prepare(`SELECT party_id AS id, MAX(date) AS last, COALESCE(SUM(CASE WHEN type = 'INV' AND status IN ('unpaid','partial') AND COALESCE(due_date, date) < ?1 THEN total - paid END), 0) AS late
+      FROM docs WHERE org_id = ?2 AND party_id IS NOT NULL AND status != 'cancelled' GROUP BY party_id`).bind(today(), c.org.id),
+    c.db.prepare(`SELECT party_id AS id, MAX(date) AS last FROM payments WHERE org_id = ? AND party_id IS NOT NULL GROUP BY party_id`).bind(c.org.id)])]);
+  const act = new Map(docs.results.map((r) => [r.id, r]));
+  for (const r of pays.results) { const a = act.get(r.id); if (!a) act.set(r.id, { last: r.last, late: 0 }); else if (r.last > a.last) a.last = r.last; }
   return json({ rows: results.map((p) => {
-    const b = bal[p.id] || 0, o = { ...p, extra: extraOf(p.extra), credit_limit: R(p.credit_limit) };
-    return money ? { ...o, balance: R(b), over_limit: p.credit_limit > 0 && b > p.credit_limit } : o;
+    const b = bal[p.id] || 0, a = act.get(p.id) || {}, o = { ...p, extra: extraOf(p.extra), credit_limit: R(p.credit_limit), last_date: a.last || null };
+    return money ? { ...o, balance: R(b), late: R(a.late || 0), over_limit: p.credit_limit > 0 && b > p.credit_limit } : o;
   }) });
 });
 router.add('POST', '/api/parties', async (c) => {
@@ -1183,6 +1189,7 @@ router.add('GET', '/api/public/shop/:token/photo/:key', async (c) => publicPhoto
 router.add('POST', '/api/public/shop/:token/order', async (c) => json(await placeOrder(c, c.params.token, c.body), 200, { 'Cache-Control': 'no-store' }), { public: true });
 router.add('GET', '/api/shop/products', async (c) => json(await shopProducts(c)));
 router.add('PUT', '/api/shop/products/show', async (c) => json(await showProduct(c, c.body)));
+router.add('GET', '/api/shop/photo', async (c) => ownerPhoto(c, c.url.searchParams.get('key')));
 router.add('PUT', '/api/shop/photo', async (c) => json(await savePhoto(c, c.body)), { bodyMax: 600000 });
 router.add('DELETE', '/api/shop/photo', async (c) => json(await deletePhoto(c, c.url.searchParams.get('key'))));
 router.add('GET', '/api/shop/orders', async (c) => json(await shopOrders(c, c.url.searchParams.get('status'))));
@@ -1267,11 +1274,11 @@ router.add('GET', '/api/rates', async (c) => {
 });
 router.add('GET', '/api/items', async (c) => {
   const q = c.url.searchParams.get('q') || '', cf = extraFilter(fieldsOf(c.org), 'item', c.url.searchParams, 'extra');
-  const [items, res] = await c.db.batch([c.db.prepare(`SELECT * FROM items WHERE org_id = ? AND (? = '' OR name LIKE ? OR sku LIKE ?)${cf.sql} ORDER BY name LIMIT 2000`)
-    .bind(c.org.id, q, `%${q}%`, `%${q}%`, ...cf.args), reservedStatement(c.db, c.org.id)]);
+  const [items, res, pr] = await c.db.batch([c.db.prepare(`SELECT * FROM items WHERE org_id = ? AND (? = '' OR name LIKE ? OR sku LIKE ?)${cf.sql} ORDER BY name LIMIT 2000`)
+    .bind(c.org.id, q, `%${q}%`, `%${q}%`, ...cf.args), reservedStatement(c.db, c.org.id), photoRows(c)]);
   // reserved: still to go out on open sales orders; available = in stock − reserved (what a new order can promise)
-  const r = new Map(res.results.map((x) => [x.item_id, x.qty]));
-  return json({ rows: items.results.map((i) => withReserved(itemOut(i, c), r.get(i.id))) });
+  const r = new Map(res.results.map((x) => [x.item_id, x.qty])), ph = await photoOf(c, items.results, pr.results);
+  return json({ rows: items.results.map((i) => ({ ...withReserved(itemOut(i, c), r.get(i.id)), photo: ph.get(i.id) || null })) });
 });
 router.add('POST', '/api/items', async (c) => {
   requireCan(c.user, 'items');
@@ -1480,7 +1487,10 @@ router.add('GET', '/api/docs', async (c) => {
   const q = c.url.searchParams;
   const where = ['d.org_id = ?'], args = [c.org.id];
   if (q.get('type')) { where.push('d.type = ?'); args.push(q.get('type').toUpperCase()); }
-  if (q.get('status')) { where.push('d.status = ?'); args.push(q.get('status')); }
+  // "due" is every bill with money still to come (unpaid or part-paid); late=1 keeps those past their due date
+  if (q.get('status') === 'due') where.push("d.status IN ('unpaid','partial')");
+  else if (q.get('status')) { where.push('d.status = ?'); args.push(q.get('status')); }
+  if (q.get('late')) { where.push("d.status IN ('unpaid','partial') AND COALESCE(d.due_date, d.date) < ?"); args.push(today()); }
   if (q.get('party_id')) { where.push('d.party_id = ?'); args.push(+q.get('party_id')); }
   if (q.get('from')) { where.push('d.date >= ?'); args.push(date(q.get('from'))); }
   if (q.get('to')) { where.push('d.date <= ?'); args.push(date(q.get('to'))); }
@@ -1491,12 +1501,26 @@ router.add('GET', '/api/docs', async (c) => {
     where.push(`d.type IN (${types.map((t) => `'${t}'`).join(',') || "''"})`);
   }
   const limit = Math.min(500, +q.get('limit') || 100), offset = Math.max(0, +q.get('offset') || 0);
-  const { results } = await c.db.prepare(`SELECT d.id, d.type, d.number, d.date, d.due_date, d.status, d.total, d.paid, d.taxable, d.ref_id, d.extra, p.name AS party
+  const { results } = await c.db.prepare(`SELECT d.id, d.type, d.number, d.date, d.due_date, d.status, d.total, d.paid, d.taxable, d.ref_id, d.extra, d.party_id, p.name AS party
       FROM docs d LEFT JOIN parties p ON p.id = d.party_id WHERE ${where.join(' AND ')}${cf.sql} ORDER BY d.date DESC, d.id DESC LIMIT ? OFFSET ?`)
     .bind(...args, ...cf.args, limit, offset).all();
   return json({ rows: results.map((r) => ({ ...r, extra: extraOf(r.extra), total: R(r.total), paid: R(r.paid), taxable: R(r.taxable), balance: R(r.total - r.paid) })) });
 });
 
+/* the strip over a bill list: money still to come (or to pay), the late part, and this month's bills */
+router.add('GET', '/api/docs-summary', async (c) => {
+  const type = String(c.url.searchParams.get('type') || '').toUpperCase();
+  if (!Object.hasOwn(DOC_TYPES, type)) throw bad('Which kind of document?');
+  if (!canView(c.user, DOC_TYPES[type].side)) throw forbidden('Your role cannot see this.');
+  const t = today();
+  const r = await c.db.prepare(`SELECT COUNT(CASE WHEN status IN ('unpaid','partial') THEN 1 END) AS due_n, COALESCE(SUM(CASE WHEN status IN ('unpaid','partial') THEN total - paid END), 0) AS due,
+      COUNT(CASE WHEN status IN ('unpaid','partial') AND COALESCE(due_date, date) < ?2 THEN 1 END) AS late_n,
+      COALESCE(SUM(CASE WHEN status IN ('unpaid','partial') AND COALESCE(due_date, date) < ?2 THEN total - paid END), 0) AS late,
+      COUNT(CASE WHEN date >= ?3 AND status != 'cancelled' THEN 1 END) AS month_n, COALESCE(SUM(CASE WHEN date >= ?3 AND status != 'cancelled' THEN total END), 0) AS month,
+      COUNT(CASE WHEN status = 'paid' THEN 1 END) AS paid_n, COUNT(CASE WHEN status != 'cancelled' THEN 1 END) AS all_n
+    FROM docs WHERE org_id = ?1 AND type = ?4`).bind(c.org.id, t, t.slice(0, 8) + '01', type).first();
+  return json({ due: R(r.due), due_n: r.due_n, late: R(r.late), late_n: r.late_n, month: R(r.month), month_n: r.month_n, paid_n: r.paid_n, all_n: r.all_n });
+});
 async function docDetail(c, id) {
   const d = await c.db.prepare(`SELECT d.*, w.name AS warehouse FROM docs d LEFT JOIN warehouses w ON w.id = d.warehouse_id WHERE d.id = ? AND d.org_id = ?`).bind(id, c.org.id).first();
   if (!d) throw notFound('Document not found.');

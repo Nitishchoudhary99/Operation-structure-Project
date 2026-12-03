@@ -78,6 +78,24 @@ export async function publicPhoto(c, token, key) {
 }
 
 /* ---- photos (the owner) ---- */
+/* the owner's own screens (item list, Quick Bill tiles) show the catalogue photo of each item's product */
+export async function ownerPhoto(c, key) {
+  const p = await c.db.prepare(`SELECT data, mime FROM shop_photos WHERE org_id = ? AND gkey = ?`).bind(c.org.id, str(key, 120)).first();
+  if (!p) throw notFound('No photo.');
+  const bytes = p.data instanceof ArrayBuffer ? new Uint8Array(p.data) : Uint8Array.from(p.data);
+  return new Response(bytes, { headers: { 'Content-Type': p.mime, 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" } });
+}
+/* item id → "key&v=n" of its product's photo, for the items that have one (nothing to do when the shop has no photos) */
+export const photoRows = (c) => c.db.prepare(`SELECT gkey, v FROM shop_photos WHERE org_id = ?`).bind(c.org.id);
+/* item id → its catalogue photo (key and version), from the shop's photo rows; pass rows already read in a batch to save a D1 call */
+export async function photoOf(c, items, rows) {
+  const ph = rows || (await photoRows(c).all()).results;
+  const out = new Map();
+  if (!ph.length) return out;
+  const v = new Map(ph.map((p) => [p.gkey, p.v]));
+  for (const p of productsOf(items.filter((i) => !i.shop_hide && i.sale_price > 0))) if (v.has(p.key)) for (const i of p.variants) out.set(i.id, `${encodeURIComponent(p.key)}&v=${v.get(p.key)}`);
+  return out;
+}
 const MIMES = { jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
 function sniff(b) {
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return MIMES.jpeg;
