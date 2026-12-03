@@ -2196,12 +2196,30 @@ router.add('GET', '/api/parties/:id/reminder', async (c) => {
 });
 
 /* ======================================================================= payments, expenses, journals */
+/* The receipts / payments list: the latest 300, narrowed by search, money account and dates, with today's,
+   this month's and last month's totals (voided entries left out) read in the same D1 batch. */
 router.add('GET', '/api/payments', async (c) => {
-  const q = c.url.searchParams;
-  const { results } = await c.db.prepare(`SELECT p.*, pt.name AS party, a.name AS account FROM payments p JOIN parties pt ON pt.id = p.party_id
-      JOIN accounts a ON a.id = p.account_id WHERE p.org_id = ? AND (? = '' OR p.kind = ?) ORDER BY p.date DESC, p.id DESC LIMIT 300`)
-    .bind(c.org.id, q.get('kind') || '', q.get('kind') || '').all();
-  return json({ rows: results.map((p) => ({ ...p, amount: R(p.amount), void: (p.notes || '').startsWith('[void]') })) });
+  const q = c.url.searchParams, kind = q.get('kind') || '';
+  const s = (q.get('q') || '').trim().slice(0, 60), like = `%${s.replace(/[\\%_]/g, (x) => '\\' + x)}%`;
+  const from = q.get('from') ? date(q.get('from'), 'From date') : '', to = q.get('to') ? date(q.get('to'), 'To date') : '', acct = +q.get('account_id') || 0;
+  const list = c.db.prepare(`SELECT p.*, pt.name AS party, a.name AS account FROM payments p JOIN parties pt ON pt.id = p.party_id
+      JOIN accounts a ON a.id = p.account_id WHERE p.org_id = ? AND (? = '' OR p.kind = ?) AND (? = 0 OR p.account_id = ?)
+      AND (? = '' OR p.date >= ?) AND (? = '' OR p.date <= ?)
+      AND (? = '' OR p.number LIKE ? ESCAPE '\\' OR pt.name LIKE ? ESCAPE '\\' OR p.reference LIKE ? ESCAPE '\\')
+      ORDER BY p.date DESC, p.id DESC LIMIT 300`)
+    .bind(c.org.id, kind, kind, acct, acct, from, from, to, to, s, like, like, like);
+  const t = today(), mon = t.slice(0, 8) + '01', last = addDays(mon, -1).slice(0, 8) + '01';
+  const sum = ['receipt', 'payment'].includes(kind) ? c.db.prepare(`SELECT
+      COALESCE(SUM(CASE WHEN date = ? THEN amount END), 0) AS today, COUNT(CASE WHEN date = ? THEN 1 END) AS today_n,
+      COALESCE(SUM(CASE WHEN date >= ? THEN amount END), 0) AS month, COUNT(CASE WHEN date >= ? THEN 1 END) AS month_n,
+      COALESCE(SUM(CASE WHEN date < ? THEN amount END), 0) AS last_month, COUNT(CASE WHEN date < ? THEN 1 END) AS last_n
+      FROM payments WHERE org_id = ? AND kind = ? AND date >= ? AND date <= ? AND COALESCE(notes, '') NOT LIKE '[void]%'`)
+    .bind(t, t, mon, mon, mon, mon, c.org.id, kind, last, t) : null;
+  const [r, m] = sum ? await c.db.batch([list, sum]) : [await list.all()];
+  const S = m && m.results[0];
+  return json({ rows: r.results.map((p) => ({ ...p, amount: R(p.amount), tds: R(p.tds || 0), void: (p.notes || '').startsWith('[void]') })),
+    ...(S ? { summary: { today: R(S.today), today_n: S.today_n, month: R(S.month), month_n: S.month_n, last_month: R(S.last_month), last_n: S.last_n,
+      month_from: mon, last_from: last, last_to: addDays(mon, -1) } } : {}) });
 });
 router.add('GET', '/api/payments/open', async (c) => {
   const q = c.url.searchParams;

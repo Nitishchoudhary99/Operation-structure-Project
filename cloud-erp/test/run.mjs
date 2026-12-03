@@ -181,6 +181,20 @@ stock = await api('GET', '/api/reports/stock');
 check('transfer keeps total, adjust reduces', riceRow().qty === 39 && riceRow().warehouses.length === 2, JSON.stringify(riceRow()));
 await api('POST', '/api/expenses', { account_id: accts['6000'].id, paid_from: accts.cash.id, amount: 5000, notes: 'October rent' });
 await api('POST', '/api/journals', { narration: 'Capital introduced', lines: [{ account_id: accts.bank.id, debit: 200000 }, { account_id: accts.capital.id, credit: 200000 }] });
+/* --- Receipts and Expenses read only what they show: totals beside the list, the day book narrowed to one kind of entry --- */
+{
+  const rl = await api('GET', '/api/payments?kind=receipt'), S = rl.summary || {};
+  const live = rl.rows.filter((r) => !r.void);
+  check('receipts: totals leave a voided receipt out', rl.rows.some((r) => r.void) && S.month_n === live.filter((r) => r.date >= S.month_from).length
+    && eq(S.month, live.filter((r) => r.date >= S.month_from).reduce((t, r) => t + r.amount, 0)), JSON.stringify(S));
+  const sq = await api('GET', `/api/payments?kind=receipt&q=${'Mehta'}`);
+  check('receipts: search by party', sq.rows.length >= 1 && sq.rows.every((r) => /Mehta/.test(r.party)), sq.rows.length);
+  check('receipts: a % in the search is a plain character', (await api('GET', '/api/payments?kind=receipt&q=%25')).rows.length === 0);
+  check('receipts: other money accounts filtered out', (await api('GET', `/api/payments?kind=receipt&account_id=${accts.cash.id}`)).rows.every((r) => r.account_id === accts.cash.id));
+  const eb = await api('GET', '/api/reports/daybook?ref_type=EXP');
+  check('day book: only expenses when asked', eb.entries.length >= 1 && eb.entries.every((e) => e.ref_type === 'EXP') && eb.entries.some((e) => /October rent/.test(e.narration)), eb.entries.length);
+  check('day book: an odd entry type is refused', (await api('GET', '/api/reports/daybook?ref_type=exp%27', null, true)).status === 400);
+}
 const unbal = await api('POST', '/api/journals', { narration: 'x', lines: [{ account_id: accts.bank.id, debit: 1 }, { account_id: accts.capital.id, credit: 2 }] }, true);
 check('unbalanced journal rejected', unbal.status === 400);
 await api('POST', `/api/parties/${cust.id}/opening`, { amount: 1500 });
