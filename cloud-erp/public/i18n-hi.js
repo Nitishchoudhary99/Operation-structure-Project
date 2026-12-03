@@ -3,6 +3,15 @@
    says in English (GST, HSN, UPI, POS, GSTIN, Excel, WhatsApp) stay in English. Add a line to translate one more label. */
 export const HI = {
   // thermal printer: receipts and shipping labels 2026-12
+  'Watch how to set it up (1 minute video)': 'सेट करने का तरीका देखें (1 मिनट का वीडियो)',
+  'Tap “Test print” once: the test label\'s arrow should point to the top and the border should sit inside one label. If it is upside down, tick the box above; if it runs across two labels, change the gap.':
+    '“टेस्ट प्रिंट” एक बार दबाएँ: टेस्ट लेबल का तीर ऊपर की ओर हो और बॉर्डर एक ही लेबल के अंदर रहे। अगर लेबल उल्टा छपे, तो ऊपर वाला बॉक्स टिक करें; अगर दो लेबलों पर फैल जाए, तो गैप बदलें।',
+  'Receipts, KOTs and shipping labels go straight to a Bluetooth or USB thermal printer, at their real size, with no other app and no print dialog. Until one is connected, or if it stops answering, they print through the browser as before.':
+    'रसीदें, KOT और शिपिंग लेबल सीधे Bluetooth या USB थर्मल प्रिंटर पर छपते हैं, अपने असली साइज़ में, बिना किसी दूसरे ऐप या प्रिंट डायलॉग के। जब तक प्रिंटर जुड़ा न हो, या वह जवाब न दे, तब तक ये पहले की तरह ब्राउज़र से छपते हैं।',
+  'Text in Hindi prints as a picture, so it reads as typed. A label printer gets each shipping label at the size set in Branding & print (4 \u00d7 6 inch or 100 \u00d7 50 mm). A Bluetooth printer is asked for again after the page reloads; a USB one is remembered.':
+    'हिंदी में लिखा हिस्सा तस्वीर की तरह छपता है, ताकि वैसा ही पढ़ा जाए जैसा लिखा है। लेबल प्रिंटर पर हर शिपिंग लेबल Branding & print में चुने साइज़ (4 \u00d7 6 इंच या 100 \u00d7 50 mm) में छपता है। पेज दोबारा खुलने पर Bluetooth प्रिंटर फिर से चुनना होता है; USB प्रिंटर याद रहता है।',
+  'Bluetooth needs Chrome (Android, Windows or Mac) and a printer with Bluetooth Low Energy, which most new thermal printers have. If yours does not appear in the list, connect it by USB (OTG on a phone), or use Label PDF and share it to the printer\'s app.':
+    'Bluetooth के लिए Chrome (Android, Windows या Mac) और Bluetooth Low Energy वाला प्रिंटर चाहिए, जो ज़्यादातर नए थर्मल प्रिंटर में होता है। अगर आपका प्रिंटर सूची में न दिखे, तो उसे USB से जोड़ें (फ़ोन पर OTG से), या Label PDF बनाकर प्रिंटर के ऐप में शेयर करें।',
   'Thermal printer…': 'थर्मल प्रिंटर…', 'Thermal printer': 'थर्मल प्रिंटर', 'Print label': 'लेबल प्रिंट करें', 'Printer type': 'प्रिंटर का प्रकार',
   'Receipt printer (58 / 80 mm roll)': 'रसीद प्रिंटर (58 / 80 mm रोल)', 'Label printer (4 inch, for courier labels)': 'लेबल प्रिंटर (4 इंच, कूरियर लेबल के लिए)',
   'Print receipt on thermal printer': 'थर्मल प्रिंटर पर रसीद प्रिंट करें', 'Receipt sent to the printer': 'रसीद प्रिंटर पर भेज दी गई',

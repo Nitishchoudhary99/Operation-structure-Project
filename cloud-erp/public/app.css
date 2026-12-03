@@ -444,6 +444,8 @@ input[type=radio], input[type=checkbox] { width: auto; flex: none; accent-color:
 label.f > span { display: block; }
 .modal details.more { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 10px; }
 .modal details.more > summary { cursor: pointer; font-weight: 600; padding: 6px 0; color: var(--brand); }
+.modal details.pvid > summary { list-style: none; } .modal details.pvid > summary::-webkit-details-marker { display: none; }
+.modal details.pvid { margin: 4px 0 8px; border-top: 0; padding-top: 0; }
 .modal details.more .form { margin-top: 10px; }
 
 /* get started */

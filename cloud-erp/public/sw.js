@@ -2,7 +2,7 @@
    Business data (/api/*) is never cached: it always comes live from the server.
    Files are fetched from the network first so a new deploy shows up at once; the saved copy is used offline, and on a slow
    connection once the network has taken 0.8 s (the fresh copy is still saved for the next time). */
-const CACHE = 'smarttrader-shell-v57';
+const CACHE = 'smarttrader-shell-v58';
 const SHELL = ['/', '/boot.js', '/app.js', '/csv.js', '/i18n-hi.js', '/i18n-en.js', '/voice.js', '/escpos.js', '/app.css', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png',
   '/vendor/qrcode.mjs', '/vendor/JsBarcode.all.min.js', '/vendor/html-to-image.js'];
 
@@ -18,7 +18,8 @@ self.addEventListener('activate', (e) => {
 });
 self.addEventListener('fetch', (e) => {
   const req = e.request, url = new URL(req.url);
-  if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  // videos stream in pieces (Range requests) that the cache cannot keep: those go straight to the network
+  if (req.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/') || url.pathname.startsWith('/help/')) return;
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
     const key = req.mode === 'navigate' && url.pathname === '/' ? '/' : req;

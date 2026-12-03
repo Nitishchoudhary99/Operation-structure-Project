@@ -3124,6 +3124,23 @@ async function sharePage(request, env, kind, token) {
 /* RFC 9116: where to report a security problem (renew Expires before it passes) */
 const SECURITY_TXT = 'Contact: https://wa.me/919068446139\nContact: https://docbrisk.com/security\nExpires: 2027-10-01T00:00:00.000Z\n' +
   'Preferred-Languages: en, hi\nCanonical: https://erp.docbrisk.com/.well-known/security.txt\nPolicy: https://docbrisk.com/security\n';
+/* the how-to videos under /help/: the static files answer a Range request with the whole file, and Safari (iPhone, iPad)
+   plays a video only from 206 pieces, so the worker cuts the piece itself */
+async function helpMedia(request, env, url) {
+  const res = await env.ASSETS.fetch(new Request(url.origin + url.pathname));
+  if (!res.ok) return res;
+  const h = new Headers(res.headers);
+  h.set('Accept-Ranges', 'bytes'); h.set('Cache-Control', 'public, max-age=86400');
+  const m = /^bytes=(\d*)-(\d*)$/.exec((request.headers.get('Range') || '').trim());
+  if (!m || (m[1] === '' && m[2] === '')) return new Response(request.method === 'HEAD' ? null : res.body, { status: 200, headers: h });
+  const buf = new Uint8Array(await res.arrayBuffer()), size = buf.length;
+  let a, b;
+  if (m[1] === '') { a = Math.max(0, size - Number(m[2])); b = size - 1; }       // bytes=-N: the last N bytes
+  else { a = Number(m[1]); b = m[2] === '' ? size - 1 : Math.min(Number(m[2]), size - 1); }
+  if (a >= size || a > b) { h.set('Content-Range', `bytes */${size}`); h.delete('Content-Length'); return new Response(null, { status: 416, headers: h }); }
+  h.set('Content-Range', `bytes ${a}-${b}/${size}`); h.set('Content-Length', String(b - a + 1));
+  return new Response(request.method === 'HEAD' ? null : buf.subarray(a, b + 1), { status: 206, headers: h });
+}
 async function respond(request, env, url) {
   if (url.pathname === '/.well-known/security.txt') return new Response(SECURITY_TXT, { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=86400' } });
   // the Android app (cloud-erp/android, a Trusted Web Activity) opens without an address bar once this lists its key:
@@ -3136,6 +3153,7 @@ async function respond(request, env, url) {
   }
   const share = url.pathname.match(/^\/(k|i|c|s|t|kd|o)\/([0-9a-f]{24})\/?$/);
   if (share && env.ASSETS) return sharePage(request, env, share[1], share[2]).catch(() => env.ASSETS.fetch(new Request(url.origin + '/', request)));
+  if (url.pathname.startsWith('/help/') && env.ASSETS && (request.method === 'GET' || request.method === 'HEAD')) return helpMedia(request, env, url);
   if (!url.pathname.startsWith('/api/')) {
     return env.ASSETS ? env.ASSETS.fetch(request) : new Response('Not found', { status: 404 });
   }
