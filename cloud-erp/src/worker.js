@@ -2204,7 +2204,8 @@ router.add('GET', '/api/parties/:id/reminder', async (c) => {
 
 /* ======================================================================= payments, expenses, journals */
 /* The receipts / payments list: the latest 300, narrowed by search, money account and dates, with today's,
-   this month's and last month's totals (voided entries left out) read in the same D1 batch. */
+   this month's and last month's totals (voided entries left out) read in the same D1 batch. The totals follow the
+   money account and the search too, so "Cash in Hand" shows the cash that came in, not every account's. */
 router.add('GET', '/api/payments', async (c) => {
   const q = c.url.searchParams, kind = q.get('kind') || '';
   const s = (q.get('q') || '').trim().slice(0, 60), like = `%${s.replace(/[\\%_]/g, (x) => '\\' + x)}%`;
@@ -2217,16 +2218,17 @@ router.add('GET', '/api/payments', async (c) => {
     .bind(c.org.id, kind, kind, acct, acct, from, from, to, to, s, like, like, like);
   const t = today(), mon = t.slice(0, 8) + '01', last = addDays(mon, -1).slice(0, 8) + '01';
   const sum = ['receipt', 'payment'].includes(kind) ? c.db.prepare(`SELECT
-      COALESCE(SUM(CASE WHEN date = ? THEN amount END), 0) AS today, COUNT(CASE WHEN date = ? THEN 1 END) AS today_n,
-      COALESCE(SUM(CASE WHEN date >= ? THEN amount END), 0) AS month, COUNT(CASE WHEN date >= ? THEN 1 END) AS month_n,
-      COALESCE(SUM(CASE WHEN date < ? THEN amount END), 0) AS last_month, COUNT(CASE WHEN date < ? THEN 1 END) AS last_n
-      FROM payments WHERE org_id = ? AND kind = ? AND date >= ? AND date <= ? AND COALESCE(notes, '') NOT LIKE '[void]%'`)
-    .bind(t, t, mon, mon, mon, mon, c.org.id, kind, last, t) : null;
+      COALESCE(SUM(CASE WHEN p.date = ? THEN p.amount END), 0) AS today, COUNT(CASE WHEN p.date = ? THEN 1 END) AS today_n,
+      COALESCE(SUM(CASE WHEN p.date >= ? THEN p.amount END), 0) AS month, COUNT(CASE WHEN p.date >= ? THEN 1 END) AS month_n,
+      COALESCE(SUM(CASE WHEN p.date < ? THEN p.amount END), 0) AS last_month, COUNT(CASE WHEN p.date < ? THEN 1 END) AS last_n
+      FROM payments p JOIN parties pt ON pt.id = p.party_id WHERE p.org_id = ? AND p.kind = ? AND p.date >= ? AND p.date <= ? AND COALESCE(p.notes, '') NOT LIKE '[void]%'
+      AND (? = 0 OR p.account_id = ?) AND (? = '' OR p.number LIKE ? ESCAPE '\\' OR pt.name LIKE ? ESCAPE '\\' OR p.reference LIKE ? ESCAPE '\\')`)
+    .bind(t, t, mon, mon, mon, mon, c.org.id, kind, last, t, acct, acct, s, like, like, like) : null;
   const [r, m] = sum ? await c.db.batch([list, sum]) : [await list.all()];
   const S = m && m.results[0];
   return json({ rows: r.results.map((p) => ({ ...p, amount: R(p.amount), tds: R(p.tds || 0), void: (p.notes || '').startsWith('[void]') })),
     ...(S ? { summary: { today: R(S.today), today_n: S.today_n, month: R(S.month), month_n: S.month_n, last_month: R(S.last_month), last_n: S.last_n,
-      month_from: mon, last_from: last, last_to: addDays(mon, -1) } } : {}) });
+      day: t, month_from: mon, last_from: last, last_to: addDays(mon, -1) } } : {}) });
 });
 router.add('GET', '/api/payments/open', async (c) => {
   const q = c.url.searchParams;
@@ -2236,6 +2238,9 @@ router.add('GET', '/api/payments/open', async (c) => {
 });
 router.add('POST', '/api/payments', async (c) => json(await createPayment(c, c.body)));
 router.add('POST', '/api/payments/:id/void', async (c) => { await voidPayment(c, +c.params.id); return json({ ok: true }); });
+/* the Expenses screen's list: expense entries of the day book, open to whoever may see money (Finance), as the menu's
+   Expenses entry is; the day book itself stays a report */
+router.add('GET', '/api/expenses', async (c) => { const q = new URLSearchParams(c.url.searchParams); q.set('ref_type', 'EXP'); return json(await rep.dayBook(c.db, c.org, q)); });
 router.add('POST', '/api/expenses', async (c) => json(await createExpense(c, c.body)));
 router.add('POST', '/api/journals', async (c) => json(await createJournal(c, c.body)));
 router.add('POST', '/api/stock/adjust', async (c) => json(await stockAdjust(c, c.body)));
@@ -3006,7 +3011,7 @@ const READ_AREAS = [
   [/^\/api\/reports\//, 'reports'],
   [/^\/api\/gst\//, 'reports'],
   [/^\/api\/export\//, 'reports'],
-  [/^\/api\/(payments|accounts\/\d+\/ledger)(\/|$)/, 'finance'],
+  [/^\/api\/(payments|expenses|accounts\/\d+\/ledger)(\/|$)/, 'finance'],
   [/^\/api\/parties\/\d+\/(ledger|reminder)\/?$/, 'masters'],
   [/^\/api\/khata(\/|$)/, 'khata'],
   [/^\/api\/vaade(\/|$)/, 'khata'],         // coarse gate; rows are filtered per book in the handler

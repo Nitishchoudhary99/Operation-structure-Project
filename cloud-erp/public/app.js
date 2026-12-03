@@ -2722,7 +2722,7 @@ const payList = (kind) => async (el, m, q) => {
   const add = `${rc ? 'Receive payment' : 'Pay supplier'}`;
   el.innerHTML = head(rc ? 'Receipts' : 'Payments', `<button class="btn primary" id="new">+ ${add}</button>`) + `
     ${S && (S.month_n || S.last_n || rows.length) ? `<div class="sumstrip">
-      <a class="${rc ? 'get' : 'give'} ${on(ME.today, ME.today)}" href="${per(ME.today, ME.today)}"><span>Today</span><b>${inr0(S.today)}</b><small>${nOf(S.today_n)}</small></a>
+      <a class="${rc ? 'get' : 'give'} ${on(S.day, S.day)}" href="${per(S.day, S.day)}"><span>Today</span><b>${inr0(S.today)}</b><small>${nOf(S.today_n)}</small></a>
       <a class="${on(S.month_from, '')}" href="${per(S.month_from, '')}"><span>This month</span><b>${inr0(S.month)}</b><small>${nOf(S.month_n)}</small></a>
       <a class="${on(S.last_from, S.last_to)}" href="${per(S.last_from, S.last_to)}"><span>Last month</span><b>${inr0(S.last_month)}</b><small>${nOf(S.last_n)}</small></a></div>` : ''}
     ${money.length > 1 && (rows.length || filtered) ? `<div class="fchips"><a href="${qs({ account_id: '' })}" class="${q.get('account_id') ? '' : 'on'}"><span>All</span></a>${money.map((a) => `<a href="${qs({ account_id: a.id })}" class="${+q.get('account_id') === a.id ? 'on' : ''}"><span>${esc(a.name)}</span></a>`).join('')}</div>` : ''}
@@ -2743,7 +2743,7 @@ const payList = (kind) => async (el, m, q) => {
       <div class="kv2 paykv"><span>Amount</span><b>${inr(r.amount)}</b><span>${rc ? 'Received in' : 'Paid from'}</span><b>${esc(r.account)}</b>
         ${r.reference ? `<span>Reference</span><b>${esc(r.reference)}</b>` : ''}${r.tds ? `<span>TDS${r.tds_section ? ' ' + esc(r.tds_section) : ''}</span><b>${inr(r.tds)}</b>` : ''}
         ${notes(r) ? `<span>Note</span><b>${esc(notes(r))}</b>` : ''}</div>
-      <div class="actions">${canVoid ? '<button type="button" class="btn danger" data-v>Void</button>' : ''}<a class="btn" href="#/party/${r.party_id}" data-x>Open ledger</a>
+      <div class="actions">${canVoid ? '<button type="button" class="btn danger" data-v>Void</button>' : ''}${seen('parties') ? `<a class="btn" href="#/party/${r.party_id}" data-x>Open ledger</a>` : ''}
         ${rc && !r.void ? `<button type="button" class="btn primary" data-w>${iconi('chat')} Send on WhatsApp</button>` : '<button type="button" class="btn" data-x>Close</button>'}</div>`);
     const v = $('[data-v]', D.el), w = $('[data-w]', D.el);
     if (v) v.onclick = () => { D.close(); voidIt(r); };
@@ -3803,10 +3803,10 @@ function offlinePage(page) {
     if (b.dataset.off === 'receipt') paymentForm('receipt'); else expenseForm();
   };
 }
-async function expenseForm({ amount = '', date = '', notes = '', paid_from = '', head = '' } = {}) {
+async function expenseForm({ amount = '', date = '', notes = '', paid_from = '', head = '', account_id = 0 } = {}) {
   // heads the app books by itself (stock, transit loss, depreciation ...) are not typed in by hand
   const exp = (await master('accounts')).filter((a) => a.type === 'expense' && !['cogs', 'stock_adj', 'round_off', 'transit_loss', 'pur_adj', 'depreciation', 'asset_loss'].includes(a.sys));
-  const pick = (head && exp.find((a) => a.name.toLowerCase().includes(head))) || (amount ? exp.find((a) => a.sys === 'misc_exp') : null), saveKey = newKey();
+  const pick = (account_id && exp.find((a) => a.id === account_id)) || (head && exp.find((a) => a.name.toLowerCase().includes(head))) || (amount ? exp.find((a) => a.sys === 'misc_exp') : null), saveKey = newKey();
   modal('Add expense', [{ k: 'account_id', label: 'Expense head', type: 'select', options: opts(exp, (a) => a.name), value: pick ? pick.id : '' },
     { k: 'amount', label: 'Amount before GST (₹)', type: 'number', required: true, value: amount }, { k: 'gst_amount', label: 'GST paid (input credit, ₹)', type: 'number', value: 0 },
     { k: 'paid_from', label: 'Paid from', type: 'select', options: await cashOpts(), value: paid_from }, { k: 'date', label: 'Date', type: 'date', value: date || ME.today }, { k: 'notes', label: 'Notes', wide: true, value: notes }],
@@ -4775,7 +4775,7 @@ route(/^cash$/, async (el, m, q) => {
 route(/^expenses$/, async (el, m, q) => {
   dirty('accounts');
   const hi = LANG === 'hi', t = ME.today, mon = monthStart(t), last = monthStart(t, 1), fy = fyStartOf(t), from = last < fy ? last : fy;
-  const [accts, dbk] = await Promise.all([master('accounts'), GET(`/api/reports/daybook?ref_type=EXP&from=${from}&to=${t}`)]);
+  const [accts, dbk] = await Promise.all([master('accounts'), GET(`/api/expenses?from=${from}&to=${t}`)]);
   const byKey = new Map(accts.map((a) => [`${a.code} ${a.name}`, a]));
   const r2 = (n) => Math.round(n * 100) / 100;
   const all = dbk.entries.map((e) => {
@@ -4789,23 +4789,27 @@ route(/^expenses$/, async (el, m, q) => {
   const P = { month: (r) => r.date >= mon, last: (r) => r.date >= last && r.date < mon, fy: (r) => r.date >= fy };
   const per = P[q.get('p')] ? q.get('p') : '', cat = +q.get('c') || 0;
   const inPer = all.filter(P[per] || (() => true)), rows = inPer.filter((r) => !cat || r.cat_id === cat);
-  const tot = (f) => { const x = all.filter(f); return [x.reduce((s, r) => s + r.amount, 0), x.length]; };
-  const [mT, mN] = tot(P.month), [lT, lN] = tot(P.last), [yT, yN] = tot(P.fy);
+  const tot = (f) => { const x = all.filter((r) => (!cat || r.cat_id === cat) && f(r)); return [x.reduce((s, r) => s + r.amount, 0), x.length, x.reduce((s, r) => s + r.gst, 0)]; };   // the strip follows the chosen head
+  const [mT, mN, mG] = tot(P.month), [lT, lN, lG] = tot(P.last), [yT, yN, yG] = tot(P.fy);
+  // money paid, GST included; the GST part is input credit, so Profit & Loss shows the expense without it
+  const gOf = (g) => (g >= 0.5 ? ` · GST ${inr0(g)}` : '');
   const nOf = (n) => (hi ? `${n} खर्च` : `${n} expense${n === 1 ? '' : 's'}`);
   const qs = (patch) => { const u = new URLSearchParams(q); u.delete('new'); for (const [k, v] of Object.entries(patch)) { if (v) u.set(k, v); else u.delete(k); } const s2 = u.toString(); return `#/expenses${s2 ? '?' + s2 : ''}`; };
   const heads = [...inPer.reduce((mp, r) => { const h = mp.get(r.cat_id) || { id: r.cat_id, name: r.cat, n: 0, v: 0 }; h.n++; h.v += r.amount; return mp.set(r.cat_id, h); }, new Map()).values()]
     .filter((h) => h.id).sort((x, y) => y.v - x.v);
+  // a head chosen earlier that has nothing in this period keeps its chip, so it can be seen and cleared
+  if (cat && !heads.some((h) => h.id === cat)) heads.push({ id: cat, name: (all.find((r) => r.cat_id === cat) || {}).cat || (accts.find((x) => x.id === cat) || {}).name || '?', n: 0 });
   el.innerHTML = head('Expenses', `<button class="btn primary" id="new">+ Add expense</button>`) + `
     ${all.length ? `<div class="sumstrip">
-      <a class="give ${per === 'month' ? 'on' : ''}" href="${qs({ p: per === 'month' ? '' : 'month' })}"><span>This month</span><b>${inr0(mT)}</b><small>${nOf(mN)}</small></a>
-      <a class="${per === 'last' ? 'on' : ''}" href="${qs({ p: per === 'last' ? '' : 'last' })}"><span>Last month</span><b>${inr0(lT)}</b><small>${nOf(lN)}</small></a>
-      <a class="${per === 'fy' ? 'on' : ''}" href="${qs({ p: per === 'fy' ? '' : 'fy' })}"><span>This year</span><b>${inr0(yT)}</b><small data-keep>${fyLabel(fy)} · ${nOf(yN)}</small></a></div>` : ''}
-    ${heads.length > 1 ? `<div class="fchips"><a href="${qs({ c: '' })}" class="${cat ? '' : 'on'}"><span>All</span><em>${inPer.length}</em></a>${heads.map((h) => `<a href="${qs({ c: h.id })}" class="${cat === h.id ? 'on' : ''}"><span>${esc(h.name)}</span><em>${h.n}</em></a>`).join('')}</div>` : ''}
+      <a class="give ${per === 'month' ? 'on' : ''}" href="${qs({ p: per === 'month' ? '' : 'month' })}"><span>This month</span><b>${inr0(mT)}</b><small data-keep>${nOf(mN)}${gOf(mG)}</small></a>
+      <a class="${per === 'last' ? 'on' : ''}" href="${qs({ p: per === 'last' ? '' : 'last' })}"><span>Last month</span><b>${inr0(lT)}</b><small data-keep>${nOf(lN)}${gOf(lG)}</small></a>
+      <a class="${per === 'fy' ? 'on' : ''}" href="${qs({ p: per === 'fy' ? '' : 'fy' })}"><span>This year</span><b>${inr0(yT)}</b><small data-keep>${fyLabel(fy)} · ${nOf(yN)}${gOf(yG)}</small></a></div>` : ''}
+    ${heads.length > 1 || cat ? `<div class="fchips"><a href="${qs({ c: '' })}" class="${cat ? '' : 'on'}"><span>All</span><em>${inPer.length}</em></a>${heads.map((h) => `<a href="${qs({ c: h.id })}" class="${cat === h.id ? 'on' : ''}"><span>${esc(h.name)}</span><em>${h.n}</em></a>`).join('')}</div>` : ''}
     ${all.length > 5 ? '<div class="lsearch"><input id="search" type="search" placeholder="Search note or head" aria-label="Search expenses"></div>' : ''}
     <div id="list"></div>`;
   const card = (r) => `${avatar(r.cat, 'sq')}<div class="lm"><b>${esc(r.note || r.cat)}</b><small>${r.note ? `<span>${esc(r.cat)}</span> · ` : ''}<span data-keep>${fdate(r.date)}</span>${r.from ? ` · <span>${esc(r.from)}</span>` : ''}</small></div>
     <div class="la"><b class="give">${inrp(r.amount)}</b>${r.gst ? `<small data-keep>GST ${inrp(r.gst)}</small>` : ''}</div>`;
-  const again = (r) => expenseForm({ amount: r2(r.amount - r.gst) || '', paid_from: r.from_id, notes: r.note, head: r.cat.toLowerCase() });
+  const again = (r) => expenseForm({ amount: r2(r.amount - r.gst) || '', paid_from: r.from_id, notes: r.note, account_id: r.cat_id, head: r.cat.toLowerCase() });
   const open = (r) => {
     const D = sheet(`<h2>${esc(r.note || r.cat)}</h2><p class="muted">${esc(r.cat)} · ${fdate(r.date)}</p>
       <div class="kv2 paykv"><span>Paid</span><b>${inr(r.amount)}</b>${r.gst ? `<span>GST (input credit)</span><b>${inr(r.gst)}</b>` : ''}${r.from ? `<span>Paid from</span><b>${esc(r.from)}</b>` : ''}</div>
