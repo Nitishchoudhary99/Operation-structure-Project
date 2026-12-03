@@ -158,11 +158,14 @@ export async function receiptMessage(c, payId, lang) {
   const bal = (await c.db.prepare(`SELECT COALESCE(SUM(total - paid), 0) AS b FROM docs WHERE org_id = ? AND party_id = ? AND type = 'INV' AND status IN ('unpaid','partial')`)
     .bind(c.org.id, y.party_id).first()).b;
   const L = phrases(lang || y.plang || c.org.msg_lang);
-  const balW = bal > 0 ? `${L.rcBal}: *${inrW(bal)}*` : L.rcClear;
-  const wa = [`*${c.org.name}*`, L.rcTitle, '', L.hello(y.party), L.rcGot(inrW(y.amount), fd(y.date), y.number), ...(y.by_name ? [`${L.rcBy}: ${y.by_name}`] : []),
-    balW, '', L.thanks, '', L.sentVia(BRAND)].join('\n');
-  const sms = `${L.smsRc(c.org.name, rs(y.amount), fd(y.date), y.number, bal > 0 ? `${L.rcBal} ${rs(bal)}` : L.rcClear.replace(' ✅', ''))} -${BRAND}`;
-  return { party_id: y.party_id, number: y.number, lang: cleanLang(lang || y.plang || c.org.msg_lang), ...sendLinks(y.phone, wa, sms) };
+  const balW = bal > 0 ? `${L.rcBal}: *${inrW(bal)}*` : L.rcClear, balS = bal > 0 ? `${L.rcBal} ${rs(bal)}` : L.rcClear.replace(' ✅', '');
+  // a receipt voided after the customer got it: they are told it no longer counts, and what they owe now
+  const gone = (y.notes || '').startsWith('[void]');
+  const wa = gone ? [`*${c.org.name}*`, L.rcVoidTitle, '', L.hello(y.party), L.rcVoid(inrW(y.amount), fd(y.date), y.number), balW, '', L.rcVoidAsk, '', L.sentVia(BRAND)].join('\n')
+    : [`*${c.org.name}*`, L.rcTitle, '', L.hello(y.party), L.rcGot(inrW(y.amount), fd(y.date), y.number), ...(y.by_name ? [`${L.rcBy}: ${y.by_name}`] : []),
+      balW, '', L.thanks, '', L.sentVia(BRAND)].join('\n');
+  const sms = `${(gone ? L.smsRcVoid : L.smsRc)(c.org.name, rs(y.amount), fd(y.date), y.number, balS)} -${BRAND}`;
+  return { party_id: y.party_id, number: y.number, void: gone, lang: cleanLang(lang || y.plang || c.org.msg_lang), ...sendLinks(y.phone, wa, sms) };
 }
 
 /* ---------------------------------------------------------------- monthly balance confirmation */
