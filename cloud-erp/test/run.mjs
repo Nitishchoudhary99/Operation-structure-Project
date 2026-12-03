@@ -1541,6 +1541,16 @@ else {
   const sec = await fetch(BASE + '/.well-known/security.txt'), st = await sec.text();
   check('security.txt says where to report a problem, and is not about to expire', sec.status === 200 && /^Contact: https:\/\//m.test(st)
     && Date.parse((st.match(/^Expires: (.+)$/m) || [])[1]) > Date.now() + 30 * 864e5, st);
+  // the how-to video plays on iPhones too: Safari asks for pieces (Range) and needs 206 answers
+  const vid = '/help/thermal-printing.mp4', vfull = await fetch(BASE + vid), vsize = (await vfull.arrayBuffer()).byteLength;
+  const v1 = await fetch(BASE + vid, { headers: { Range: 'bytes=0-99' } }), b1 = new Uint8Array(await v1.arrayBuffer());
+  const v2 = await fetch(BASE + vid, { headers: { Range: 'bytes=-10' } }), b2 = await v2.arrayBuffer();
+  const v3 = await fetch(BASE + vid, { headers: { Range: `bytes=${vsize}-` } });
+  check('the help video answers Range requests with 206 pieces (iPhone Safari plays only those)', vfull.status === 200 && vfull.headers.get('accept-ranges') === 'bytes'
+    && /^video\/mp4/.test(vfull.headers.get('content-type') || '') && vsize > 100000
+    && v1.status === 206 && b1.length === 100 && v1.headers.get('content-range') === `bytes 0-99/${vsize}` && String.fromCharCode(...b1.subarray(4, 8)) === 'ftyp'
+    && v2.status === 206 && b2.byteLength === 10 && v2.headers.get('content-range') === `bytes ${vsize - 10}-${vsize - 1}/${vsize}` && v3.status === 416,
+    JSON.stringify([vfull.status, v1.status, v1.headers.get('content-range'), v2.status, v3.status]));
   const api = await fetch(BASE + '/api/health');
   check('JSON may not be embedded by another site; pages keep their opener safe', api.headers.get('cross-origin-resource-policy') === 'same-origin'
     && (await fetch(BASE + '/')).headers.get('cross-origin-opener-policy') === 'same-origin-allow-popups' && /script-src-attr 'none'/.test(CSP_APP));
