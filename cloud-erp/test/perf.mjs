@@ -57,6 +57,8 @@ const SCREENS = (a) => {
     ['GET /api/payments/open?kind=receipt&party_id=' + party, 2, 25],
     ['GET /api/reports/stock', 3, 50],
     ['GET /api/reports/daybook', 2, 450],
+    ['GET /api/reports/daybook?ref_type=EXP', 2, 450],
+    ['GET /api/payments?kind=receipt', 2, 60],
     ['GET /api/reports/pnl', 2, 100],
     ['GET /api/reports/balance-sheet', 2, 100],
     ['GET /api/reports/trial-balance', 2, 100],

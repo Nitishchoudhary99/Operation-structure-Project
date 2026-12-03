@@ -261,11 +261,15 @@ export async function partyBalances(db, orgId) {
   return Object.fromEntries(results.map((r) => [r.party_id, r.bal]));
 }
 
+/* ref_type (EXP, PAY, ...) narrows the book to one kind of entry, so a screen such as Expenses reads only its
+   own entries and the 2000-line cap is not spent on sales and purchases. */
 export async function dayBook(db, org, q) {
   const { from, to } = period(org, q);
+  const ref = q.get('ref_type') || '';
+  if (ref && !/^[A-Z]{2,6}$/.test(ref)) throw bad('Unknown entry type.');
   const { results } = await db.prepare(`SELECT j.id, j.date, j.narration, j.ref_type, a.code, a.name AS account, jl.debit, jl.credit, pt.name AS party
       FROM journals j JOIN journal_lines jl ON jl.journal_id = j.id JOIN accounts a ON a.id = jl.account_id LEFT JOIN parties pt ON pt.id = jl.party_id AND pt.org_id = jl.org_id
-      WHERE j.org_id = ? AND j.date >= ? AND j.date <= ? ORDER BY j.date DESC, j.id DESC, jl.id LIMIT 2000`).bind(org.id, from, to).all();
+      WHERE j.org_id = ? AND j.date >= ? AND j.date <= ? AND (? = '' OR j.ref_type = ?) ORDER BY j.date DESC, j.id DESC, jl.id LIMIT 2000`).bind(org.id, from, to, ref, ref).all();
   const by = new Map();
   for (const r of results) {
     if (!by.has(r.id)) by.set(r.id, { id: r.id, date: r.date, narration: r.narration, ref_type: r.ref_type, lines: [] });

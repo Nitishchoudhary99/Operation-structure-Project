@@ -906,6 +906,21 @@ export const HI = {
   "Make payment": "भुगतान करें",
   "Paid in full": "पूरा चुका दिया",
   "Due today": "आज देय",
+  // phase 3 screens 2026-12: receipts, payments and expenses as cards, settings folded on a phone
+  "Received in": "किसमें आया",
+  "Open ledger": "खाता खोलें",
+  "Add again": "फिर से जोड़ें",
+  "Reference": "रेफ़रेंस",
+  "GST (input credit)": "GST (इनपुट क्रेडिट)",
+  "Search note or head": "नोट या खर्च का नाम खोजें",
+  "Nothing matches.": "कुछ नहीं मिला।",
+  "Clear": "हटाएँ",
+  "Void": "रद्द करें",
+  "This year": "इस साल",
+  "Search name, number or reference": "नाम, नंबर या रेफ़रेंस खोजें",
+  "Send the receipt on WhatsApp": "रसीद WhatsApp पर भेजें",
+  "Search expenses": "खर्च खोजें",
+  "The latest 300 are shown. Search by name, number or reference to find older ones.": "सबसे नई 300 दिख रही हैं। पुरानी ढूँढने के लिए नाम, नंबर या रेफ़रेंस से खोजें।",
 };
 /* Lines with numbers, dates or names in them: the whole line must match; $1, $2… keep what was there. */
 // lines with numbers in the promises and cash screens

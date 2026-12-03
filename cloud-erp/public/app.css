@@ -1907,3 +1907,25 @@ details.vq-later.panel { margin-bottom: 14px; }
 @media (max-width: 600px) { .lc .lx .btn span { display: none; } .lc .lx .btn { padding: 6px 9px; } }
 .lc .lflags small { align-self: center; }
 .secbox { margin-bottom: 14px; }
+/* receipts, payments, expenses: the period tapped on the strip stays marked; a voided entry is struck through */
+.sumstrip a.on { background: var(--brand-soft); box-shadow: inset 0 -3px 0 var(--brand); }
+.lc .la b.void { text-decoration: line-through; color: var(--muted); }
+.paykv { margin: 6px 0 16px; font-size: 15px; }
+.paykv span { color: var(--muted); }
+.paykv b { text-align: right; overflow-wrap: anywhere; }
+/* Settings on a phone: one row per section, opened with a tap (see jumpBar) */
+.panel.pfold { margin-bottom: 8px; }
+.panel.pfold.shut { padding-top: 0; padding-bottom: 0; }
+.panel.pfold.shut > :not(.fold-top) { display: none !important; }
+.pfold .fold-top { margin-top: 0; margin-bottom: 0; }
+.pfold:not(.shut) .fold-top { margin-bottom: 10px; }
+.fold-b { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 52px; cursor: pointer; font: inherit; color: inherit; }
+.fold-b::after { content: ''; flex: none; margin-left: auto; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: translateY(-2px) rotate(45deg); }
+.pfold:not(.shut) .fold-b::after { transform: translateY(2px) rotate(-135deg); }
+.fold-b:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; border-radius: 6px; }
+.pfold.flush > .fold-top { padding-top: 0 !important; }
+.pfold .fold-top:not(h2):not(h3) { display: flex; align-items: center; gap: 10px; }
+.pfold .fold-top:not(h2):not(h3) > h2, .pfold .fold-top:not(h2):not(h3) > h3 { flex: 1; margin: 0; }
+.lc .lx .btn.wa .ico { color: var(--ok); }
+.pfold .fold-top .spacer { display: none; }
+.pfold.shut > .fold-top { margin: 0 !important; padding-bottom: 0 !important; }

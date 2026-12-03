@@ -2706,22 +2706,61 @@ async function paymentForm(kind, { party_id = '', amount = '', doc, date = '', r
 const sendReceipt = (r, lang) => sendDialog({ title: `Send receipt ${r.number}`, lang, later: 'Not now', closed: () => render(),
   intro: '<p class="muted">The customer gets the receipt on WhatsApp: amount, date, who collected it and the balance left.</p>',
   load: (l) => GET(`/api/payments/${r.id}/message?lang=${l}`) });
+/* Receipts / Payments: today's, this month's and last month's money on top (a tap narrows the list to it), the money
+   account as chips, then one card per entry. A tap opens the entry: its details, the receipt on WhatsApp, void. */
 const payList = (kind) => async (el, m, q) => {
-  const { rows } = await GET('/api/payments?kind=' + kind);
-  el.innerHTML = head(kind === 'receipt' ? 'Receipts' : 'Payments', `<button class="btn primary" id="new">+ ${kind === 'receipt' ? 'Receive payment' : 'Pay supplier'}</button>`) +
-    `<div class="panel flush">${table([{ h: 'Number', f: (r) => `${esc(r.number)}<div class="muted small show-sm-b">${fdate(r.date)}</div>` }, { h: 'Date', f: (r) => fdate(r.date), cls: 'hide-sm' },
-      { h: 'Party', k: 'party', cls: 'wrap' }, { h: 'Account', k: 'account', cls: 'hide-sm' },
-      { h: 'Reference', k: 'reference', cls: 'hide-sm' }, { h: 'Amount', num: 1, f: (r) => inr(r.amount) },
-      { h: '', f: (r) => r.void ? badge('cancelled') : `${kind === 'receipt' ? `<button class="btn sm got" data-rcpt="${r.id}">WhatsApp</button> ` : ''}${ME.can.finance && !limits().no_cancel ? `<button class="btn sm danger" data-void="${r.id}">Void</button>` : ''}` }], rows,
-    { empty: emptyCta(kind === 'receipt' ? 'Money you get from customers shows here. Record it to clear their bills.' : 'Money you pay to suppliers shows here.',
-      `<button class="btn primary" data-np>${kind === 'receipt' ? '+ Receive payment' : '+ Pay supplier'}</button>`, 'doc') })}</div>`;
-  $('#new').onclick = () => paymentForm(kind);
-  if ($('[data-np]', el)) $('[data-np]', el).onclick = () => paymentForm(kind);
-  $$('[data-rcpt]', el).forEach((b) => b.onclick = () => sendReceipt(rows.find((r) => r.id === +b.dataset.rcpt)));
-  $$('[data-void]', el).forEach((b) => b.onclick = async () => {
+  const rc = kind === 'receipt', hi = LANG === 'hi', path = rc ? 'receipts' : 'payments';
+  const p = new URLSearchParams({ kind });
+  for (const k of ['q', 'from', 'to', 'account_id']) if (q.get(k)) p.set(k, q.get(k));
+  const [{ rows, summary: S }, accts] = await Promise.all([GET('/api/payments?' + p), master('accounts')]);
+  const money = accts.filter((a) => a.is_cash);
+  const qs = (patch) => { const u = new URLSearchParams(q); u.delete('new'); for (const [k, v] of Object.entries(patch)) { if (v) u.set(k, v); else u.delete(k); } const t = u.toString(); return `#/${path}${t ? '?' + t : ''}`; };
+  const on = (f, t) => ((q.get('from') || '') === f && (q.get('to') || '') === t ? 'on' : '');
+  const per = (f, t) => (on(f, t) ? qs({ from: '', to: '' }) : qs({ from: f, to: t }));      // a second tap shows everything again
+  const nOf = (n) => (hi ? `${n} ${rc ? 'रसीद' : 'भुगतान'}` : `${n} ${rc ? 'receipt' : 'payment'}${n === 1 ? '' : 's'}`);
+  const filtered = ['q', 'from', 'to', 'account_id'].some((k) => q.get(k));
+  const add = `${rc ? 'Receive payment' : 'Pay supplier'}`;
+  el.innerHTML = head(rc ? 'Receipts' : 'Payments', `<button class="btn primary" id="new">+ ${add}</button>`) + `
+    ${S && (S.month_n || S.last_n || rows.length) ? `<div class="sumstrip">
+      <a class="${rc ? 'get' : 'give'} ${on(ME.today, ME.today)}" href="${per(ME.today, ME.today)}"><span>Today</span><b>${inr0(S.today)}</b><small>${nOf(S.today_n)}</small></a>
+      <a class="${on(S.month_from, '')}" href="${per(S.month_from, '')}"><span>This month</span><b>${inr0(S.month)}</b><small>${nOf(S.month_n)}</small></a>
+      <a class="${on(S.last_from, S.last_to)}" href="${per(S.last_from, S.last_to)}"><span>Last month</span><b>${inr0(S.last_month)}</b><small>${nOf(S.last_n)}</small></a></div>` : ''}
+    ${money.length > 1 && (rows.length || filtered) ? `<div class="fchips"><a href="${qs({ account_id: '' })}" class="${q.get('account_id') ? '' : 'on'}"><span>All</span></a>${money.map((a) => `<a href="${qs({ account_id: a.id })}" class="${+q.get('account_id') === a.id ? 'on' : ''}"><span>${esc(a.name)}</span></a>`).join('')}</div>` : ''}
+    ${rows.length || filtered ? `<form class="lsearch" id="flt"><input name="q" type="search" placeholder="Search name, number or reference" aria-label="Search name, number or reference" value="${esc(q.get('q') || '')}">
+      ${filtered ? `<a class="btn sm" href="#/${path}">Clear</a>` : ''}</form>` : ''}
+    <div id="list"></div>`;
+  const notes = (r) => (r.notes || '').replace(/^\[void\]\s*/, '');
+  const card = (r) => `${avatar(r.party)}<div class="lm"><b>${esc(r.party)}</b><small><span data-keep>${esc(r.number)} · ${fdate(r.date)}</span> · <span>${esc(r.account)}</span>${r.reference ? ` · <span data-keep>${esc(r.reference)}</span>` : ''}</small></div>
+    <div class="la"><b class="${r.void ? 'void' : rc ? 'get' : 'give'}">${inrp(r.amount)}</b>${r.void ? badge('cancelled') : r.tds ? `<small>TDS ${inrp(r.tds)}</small>` : ''}</div>
+    ${rc && !r.void ? `<div class="lx"><button type="button" class="btn sm wa" data-rcpt="${r.id}" aria-label="Send on WhatsApp" title="Send the receipt on WhatsApp">${iconi('chat')}<span>WhatsApp</span></button></div>` : ''}`;
+  const voidIt = async (r) => {
     if (!confirm('Void this entry? Its accounting will be reversed and the invoices/bills re-opened.')) return;
-    try { await POST(`/api/payments/${b.dataset.void}/void`); dirty('accounts', 'parties'); toast('Entry voided'); render(); } catch (e) { toast(e.message, 'err'); }
-  });
+    try { await POST(`/api/payments/${r.id}/void`); dirty('accounts', 'parties'); toast('Entry voided'); render(); } catch (e) { toast(e.message, 'err'); }
+  };
+  const open = (r) => {
+    const canVoid = !r.void && ME.can.finance && !limits().no_cancel;
+    const D = sheet(`<h2>${esc(r.number)}${r.void ? ' ' + badge('cancelled') : ''}</h2><p class="muted">${esc(r.party)} · ${fdate(r.date)}</p>
+      <div class="kv2 paykv"><span>Amount</span><b>${inr(r.amount)}</b><span>${rc ? 'Received in' : 'Paid from'}</span><b>${esc(r.account)}</b>
+        ${r.reference ? `<span>Reference</span><b>${esc(r.reference)}</b>` : ''}${r.tds ? `<span>TDS${r.tds_section ? ' ' + esc(r.tds_section) : ''}</span><b>${inr(r.tds)}</b>` : ''}
+        ${notes(r) ? `<span>Note</span><b>${esc(notes(r))}</b>` : ''}</div>
+      <div class="actions">${canVoid ? '<button type="button" class="btn danger" data-v>Void</button>' : ''}<a class="btn" href="#/party/${r.party_id}" data-x>Open ledger</a>
+        ${rc && !r.void ? `<button type="button" class="btn primary" data-w>${iconi('chat')} Send on WhatsApp</button>` : '<button type="button" class="btn" data-x>Close</button>'}</div>`);
+    const v = $('[data-v]', D.el), w = $('[data-w]', D.el);
+    if (v) v.onclick = () => { D.close(); voidIt(r); };
+    if (w) w.onclick = () => { D.close(); sendReceipt(r); };
+  };
+  const empty = filtered ? '<div class="panel"><div class="empty">Nothing matches.</div></div>'
+    : `<div class="panel">${emptyCta(rc ? 'Money you get from customers shows here. Record it to clear their bills.' : 'Money you pay to suppliers shows here.', `<button class="btn primary" data-np>+ ${add}</button>`, 'doc')}</div>`;
+  cardList($('#list'), rows, card, open, { empty });
+  if (rows.length >= 300) $('#list').insertAdjacentHTML('beforeend', '<p class="lnote">The latest 300 are shown. Search by name, number or reference to find older ones.</p>');
+  $('#list').onclick = ((pick) => (e) => {
+    const b = e.target.closest('[data-rcpt]'); if (b) { sendReceipt(rows.find((r) => r.id === +b.dataset.rcpt)); return; }
+    if (e.target.closest('[data-np]')) { paymentForm(kind); return; }
+    pick(e);
+  })($('#list').onclick);
+  $('#new').onclick = () => paymentForm(kind);
+  const f = $('#flt');
+  if (f) f.onsubmit = (e) => { e.preventDefault(); go(qs({ q: e.target.q.value.trim() }).slice(2)); };
   if (takeNew(q)) paymentForm(kind, { party_id: q.get('party_id') || '', amount: q.get('amount') || '' });
 };
 route(/^receipts$/, payList('receipt'));
@@ -3962,7 +4001,7 @@ route(/^khata$/, async (el, m, q) => {
     <div class="sumstrip"><div class="get"><span>You'll get</span><b>${inr0(k.you_will_get)}</b><small data-keep>${hi ? `${nGet} लोगों से` : `from ${nGet} ${nGet === 1 ? 'person' : 'people'}`}</small></div>
       <div class="give"><span>You'll give</span><b>${inr0(k.you_will_give)}</b><small data-keep>${hi ? `${nGive} लोगों को` : `to ${nGive} ${nGive === 1 ? 'person' : 'people'}`}</small></div></div>
     ${pend ? `<div class="lnote warnline">${iconi('send')}<span data-keep>${hi ? `${pend} एंट्री अभी भेजी नहीं गई। ग्राहक को भेजने के बाद ही गिनी जाती हैं।` : `${pend} entr${pend === 1 ? 'y is' : 'ies are'} not sent yet. They count once the customer gets them.`}</span></div>` : ''}
-    ${ME.org.upi_id ? '' : `<div class="lnote">${iconi('wallet')}<span>${LANG === 'hi' ? '<a href="#/settings">सेटिंग्स</a> में अपना <b>UPI ID</b> जोड़ें, ताकि हर संदेश में <b>UPI से चुकाएँ</b> बटन और QR हो।' : 'Add your <b>UPI ID</b> in <a href="#/settings">Settings</a> so every message has a <b>Pay by UPI</b> button and QR.'}</span></div>`}
+    ${ME.org.upi_id ? '' : `<div class="lnote">${iconi('wallet')}<span>${LANG === 'hi' ? '<a href="#/settings?open=org">सेटिंग्स</a> में अपना <b>UPI ID</b> जोड़ें, ताकि हर संदेश में <b>UPI से चुकाएँ</b> बटन और QR हो।' : 'Add your <b>UPI ID</b> in <a href="#/settings?open=org">Settings</a> so every message has a <b>Pay by UPI</b> button and QR.'}</span></div>`}
     <input id="search" class="lsearch" placeholder="Search name or mobile…" aria-label="Search khata">
     <div id="list"></div>
     <p class="lnote">Every entry goes to the customer on WhatsApp or SMS before it counts, with a private link where they see and confirm their khata. A sent entry is never deleted, only reversed, so both sides trust the record.</p>`;
@@ -4730,19 +4769,60 @@ route(/^cash$/, async (el, m, q) => {
 });
 
 /* ======================================================================= finance */
+/* Expenses: this month, last month and this year on top (a tap narrows the list), the expense heads as chips, then one
+   card per expense. Only expense entries are read from the day book, from last month's start or the year's, whichever
+   is earlier, so a busy shop's sales never push its expenses out of the list. A tap opens the expense; "Add again" repeats it. */
 route(/^expenses$/, async (el, m, q) => {
   dirty('accounts');
-  const accts = await master('accounts');
-  const exp = accts.filter((a) => a.type === 'expense' && !['cogs', 'stock_adj', 'round_off'].includes(a.sys));
-  const dbk = await GET('/api/reports/daybook');
-  const rows = dbk.entries.filter((e) => e.ref_type === 'EXP');
-  el.innerHTML = head('Expenses', `<button class="btn primary" id="new">+ Add expense</button>`) +
-    `<div class="kpis">${exp.filter((a) => a.balance).map((a) => `<div class="kpi"><div class="l">${esc(a.name)}</div><div class="v">${inr0(a.balance)}</div></div>`).join('')}</div>
-    <div class="panel flush">${table([{ h: 'Date', f: (r) => fdate(r.date) }, { h: 'Expense', k: 'narration' }, { h: 'Amount', num: 1, f: (r) => inr(r.lines.reduce((s, l) => s + l.credit, 0)) }], rows, { empty: emptyCta('No expenses this year. Add rent, salary, electricity and more to see your real profit.', '<button class="btn primary" data-ne>+ Add expense</button>', 'doc') })}</div>`;
-  const form = () => expenseForm();
-  $('#new').onclick = form;
-  if ($('[data-ne]', el)) $('[data-ne]', el).onclick = form;
-  if (takeNew(q)) form();
+  const hi = LANG === 'hi', t = ME.today, mon = monthStart(t), last = monthStart(t, 1), fy = fyStartOf(t), from = last < fy ? last : fy;
+  const [accts, dbk] = await Promise.all([master('accounts'), GET(`/api/reports/daybook?ref_type=EXP&from=${from}&to=${t}`)]);
+  const byKey = new Map(accts.map((a) => [`${a.code} ${a.name}`, a]));
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const all = dbk.entries.map((e) => {
+    const deb = e.lines.filter((l) => l.debit > 0), acc = (l) => byKey.get(l.account) || {};
+    const hd = deb.map(acc).find((a) => a.type === 'expense') || {}, paid = e.lines.find((l) => l.credit > 0), pa = paid ? acc(paid) : {};
+    const cat = hd.name || e.narration.split(': ')[0] || 'Expense';
+    const note = e.narration.startsWith(cat + ': ') ? e.narration.slice(cat.length + 2) : e.narration === cat ? '' : e.narration;
+    return { id: e.id, date: e.date, cat, cat_id: hd.id || 0, note, from: pa.name || (paid ? paid.account : ''), from_id: pa.id || '',
+      amount: r2(e.lines.reduce((s, l) => s + l.credit, 0)), gst: r2(deb.filter((l) => acc(l).sys === 'gst_input').reduce((s, l) => s + l.debit, 0)) };
+  });
+  const P = { month: (r) => r.date >= mon, last: (r) => r.date >= last && r.date < mon, fy: (r) => r.date >= fy };
+  const per = P[q.get('p')] ? q.get('p') : '', cat = +q.get('c') || 0;
+  const inPer = all.filter(P[per] || (() => true)), rows = inPer.filter((r) => !cat || r.cat_id === cat);
+  const tot = (f) => { const x = all.filter(f); return [x.reduce((s, r) => s + r.amount, 0), x.length]; };
+  const [mT, mN] = tot(P.month), [lT, lN] = tot(P.last), [yT, yN] = tot(P.fy);
+  const nOf = (n) => (hi ? `${n} खर्च` : `${n} expense${n === 1 ? '' : 's'}`);
+  const qs = (patch) => { const u = new URLSearchParams(q); u.delete('new'); for (const [k, v] of Object.entries(patch)) { if (v) u.set(k, v); else u.delete(k); } const s2 = u.toString(); return `#/expenses${s2 ? '?' + s2 : ''}`; };
+  const heads = [...inPer.reduce((mp, r) => { const h = mp.get(r.cat_id) || { id: r.cat_id, name: r.cat, n: 0, v: 0 }; h.n++; h.v += r.amount; return mp.set(r.cat_id, h); }, new Map()).values()]
+    .filter((h) => h.id).sort((x, y) => y.v - x.v);
+  el.innerHTML = head('Expenses', `<button class="btn primary" id="new">+ Add expense</button>`) + `
+    ${all.length ? `<div class="sumstrip">
+      <a class="give ${per === 'month' ? 'on' : ''}" href="${qs({ p: per === 'month' ? '' : 'month' })}"><span>This month</span><b>${inr0(mT)}</b><small>${nOf(mN)}</small></a>
+      <a class="${per === 'last' ? 'on' : ''}" href="${qs({ p: per === 'last' ? '' : 'last' })}"><span>Last month</span><b>${inr0(lT)}</b><small>${nOf(lN)}</small></a>
+      <a class="${per === 'fy' ? 'on' : ''}" href="${qs({ p: per === 'fy' ? '' : 'fy' })}"><span>This year</span><b>${inr0(yT)}</b><small data-keep>${fyLabel(fy)} · ${nOf(yN)}</small></a></div>` : ''}
+    ${heads.length > 1 ? `<div class="fchips"><a href="${qs({ c: '' })}" class="${cat ? '' : 'on'}"><span>All</span><em>${inPer.length}</em></a>${heads.map((h) => `<a href="${qs({ c: h.id })}" class="${cat === h.id ? 'on' : ''}"><span>${esc(h.name)}</span><em>${h.n}</em></a>`).join('')}</div>` : ''}
+    ${all.length > 5 ? '<div class="lsearch"><input id="search" type="search" placeholder="Search note or head" aria-label="Search expenses"></div>' : ''}
+    <div id="list"></div>`;
+  const card = (r) => `${avatar(r.cat, 'sq')}<div class="lm"><b>${esc(r.note || r.cat)}</b><small>${r.note ? `<span>${esc(r.cat)}</span> · ` : ''}<span data-keep>${fdate(r.date)}</span>${r.from ? ` · <span>${esc(r.from)}</span>` : ''}</small></div>
+    <div class="la"><b class="give">${inrp(r.amount)}</b>${r.gst ? `<small data-keep>GST ${inrp(r.gst)}</small>` : ''}</div>`;
+  const again = (r) => expenseForm({ amount: r2(r.amount - r.gst) || '', paid_from: r.from_id, notes: r.note, head: r.cat.toLowerCase() });
+  const open = (r) => {
+    const D = sheet(`<h2>${esc(r.note || r.cat)}</h2><p class="muted">${esc(r.cat)} · ${fdate(r.date)}</p>
+      <div class="kv2 paykv"><span>Paid</span><b>${inr(r.amount)}</b>${r.gst ? `<span>GST (input credit)</span><b>${inr(r.gst)}</b>` : ''}${r.from ? `<span>Paid from</span><b>${esc(r.from)}</b>` : ''}</div>
+      <div class="actions">${r.cat_id ? `<a class="btn" href="#/account/${r.cat_id}" data-x>Open ledger</a>` : ''}<button type="button" class="btn primary" data-a>Add again</button></div>`);
+    $('[data-a]', D.el).onclick = () => { D.close(); again(r); };
+  };
+  const empty = all.length ? '<div class="panel"><div class="empty">Nothing matches.</div></div>'
+    : `<div class="panel">${emptyCta('No expenses yet. Add rent, salary, electricity and more to see your real profit.', '<button class="btn primary" data-ne>+ Add expense</button>', 'doc')}</div>`;
+  const paint = (list) => cardList($('#list'), list, card, open, { empty });
+  paint(rows);
+  // the day book stops at 2000 lines: say so rather than show a year total that is short
+  if (dbk.entries.reduce((n, e) => n + e.lines.length, 0) >= 2000) $('#list').insertAdjacentHTML('afterend', `<p class="lnote">${hi ? `यहाँ सबसे नए ${all.length} खर्च हैं। पूरे साल का जोड़ <a href="#/reports/pnl">लाभ-हानि</a> में देखें।` : `These are the latest ${all.length} expenses. For the whole year's total, see <a href="#/reports/pnl">Profit &amp; Loss</a>.`}</p>`);
+  const sb = $('#search');
+  if (sb) sb.oninput = () => { const w = sb.value.trim().toLowerCase(); paint(w ? rows.filter((r) => `${r.note} ${r.cat} ${r.from}`.toLowerCase().includes(w)) : rows); };
+  el.onclick = (e) => { if (e.target.closest('[data-ne]')) expenseForm(); };
+  $('#new').onclick = () => expenseForm();
+  if (takeNew(q)) expenseForm();
 });
 /* ======================================================================= bank reconciliation (src/bankrec.js) */
 let bankLast = null;          // the statement being matched stays while entries are added from it; the page matches again
@@ -5200,14 +5280,30 @@ route(/^reports\/([a-z-]+)$/, async (el, m, q) => {
 /* ======================================================================= settings */
 const SET_TABS = [['settings', 'Business & users'], ['settings/security', 'Security & privacy'], ['settings/print', 'Branding & print'], ['settings/numbering', 'Numbering'], ['settings/fields', 'Custom fields'], ['settings/business', 'Business type & menu'], ['settings/workflow', 'Orders & dispatch'], ['settings/roles', 'Roles']];
 // a row of chips under the tabs of a long settings page: one tap goes to that section
+/* A long settings page: on a phone each section folds into one row with its name and opens with a tap, staying open
+   when a save draws the page again; on a wider screen a "Go to" bar jumps to it. Nothing is moved, so forms keep working. */
+const OPEN_SECT = new Set();
 function jumpBar(el) {
   const heads = [...el.querySelectorAll('.panel')].map((pn) => [pn, pn.querySelector('h2, h3')]).filter(([, h]) => h && h.textContent.trim());
   const tabs = el.querySelector('.tabs'); if (heads.length < 4 || !tabs) return;
+  if (matchMedia('(max-width: 860px)').matches) {
+    for (const [pn, h] of heads) {
+      const name = h.textContent.trim(), top = [...pn.children].find((c) => c === h || c.contains(h));
+      if (!top || top.textContent.trim().length > name.length + 40) continue;     // the heading's row: the heading and perhaps a button
+      h.innerHTML = `<button type="button" class="fold-b" aria-expanded="false">${h.innerHTML}</button>`;
+      const b = h.firstChild;
+      const set = (open) => { pn.classList.toggle('shut', !open); b.setAttribute('aria-expanded', String(open)); if (open) OPEN_SECT.add(name); else OPEN_SECT.delete(name); };
+      top.classList.add('fold-top'); pn.classList.add('pfold'); set(OPEN_SECT.has(name));
+      b.onclick = () => set(pn.classList.contains('shut'));
+    }
+    return;
+  }
   const bar = document.createElement('div'); bar.className = 'jumpbar'; bar.setAttribute('aria-label', 'Sections on this page');
   bar.innerHTML = '<span class="muted">Go to:</span>' + heads.map(([, h], i) => `<button type="button" class="chip" data-j="${i}">${esc(h.textContent.trim())}</button>`).join('');
   tabs.after(bar);
   bar.onclick = (e) => { const b = e.target.closest('[data-j]'); if (b) heads[+b.dataset.j][0].scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 }
+const unfold = (n) => { const pn = n && n.closest('.pfold.shut'); const b = pn && $('.fold-b', pn); if (b) b.click(); };
 const setTabs = (cur) => `<div class="tabs">${SET_TABS.filter(([h]) => h !== 'settings/roles' || ME.can.users).map(([h, t]) => `<a href="#/${h}" class="${h === cur ? 'on' : ''}">${t}</a>`).join('')}</div>`;
 
 /* Shrink a photo on this device (canvas) so it fits the 64 KB limit; nothing is uploaded until it is small. */
@@ -5695,7 +5791,8 @@ route(/^settings$/, async (el, m, q) => {
   if ($('#backupx')) $('#backupx').onclick = () => fileDownload('/api/export/excel');
   folderUi(); folderShow();
   // after render() has put the page at the top
-  if (q && q.get('backup')) setTimeout(() => { const bp = $('#backup-panel'); if (bp) bp.scrollIntoView({ block: 'start' }); }, 0);
+  if (q && q.get('open')) setTimeout(() => { const t = document.getElementById(q.get('open')); if (t && el.contains(t)) { unfold(t); t.scrollIntoView({ block: 'start' }); } }, 0);
+  if (q && q.get('backup')) setTimeout(() => { const bp = $('#backup-panel'); if (bp) { unfold(bp); bp.scrollIntoView({ block: 'start' }); } }, 0);
   /* Restore: like restoring WhatsApp on a new phone, into an empty business only */
   const restoreUi = async () => {
     const box = $('#restorebox'); if (!box) return;
@@ -5808,7 +5905,7 @@ route(/^settings$/, async (el, m, q) => {
   if (driveNote) {
     toast(driveNote[0] === 'ok' ? driveNote[1].replace(/<[^>]+>/g, '') : 'Google Drive: see the note in the Google Drive box.', driveNote[0]);
     history.replaceState(null, '', location.pathname + '#/settings');      // a reload does not repeat the message
-    setTimeout(() => { const gd = $('#gdrive'); if (gd) gd.scrollIntoView({ block: 'center' }); }, 0);
+    setTimeout(() => { const gd = $('#gdrive'); if (gd) { unfold(gd); gd.scrollIntoView({ block: 'center' }); } }, 0);
   }
   // back from Google in another tab or app window: show the new state when this one is looked at again
   driveRefresh = drive;
@@ -6835,7 +6932,7 @@ route(/^reminders$/, async (el) => {
   };
   const hi = LANG === 'hi', nCust = (n) => (hi ? `${n} ग्राहक` : `${n} customer${n === 1 ? '' : 's'}`);
   el.innerHTML = head('Collections', `${s ? `<details class="more-menu"><summary class="btn" aria-label="More" title="Week report">&#8943;</summary><div class="menu"><button type="button" class="btn" id="week">Share week report</button></div></details>` : ''}<a class="btn" href="#/vaade">${icon('calendar')}<span>Promises</span></a>`)
-    + `${ME.org.upi_id ? '' : `<p class="lnote">${iconi('wallet')}<span>Add your <b>UPI ID</b> in <a href="#/settings">Business &amp; Users</a> so customers get a Pay by UPI button and QR in every message.</span></p>`}
+    + `${ME.org.upi_id ? '' : `<p class="lnote">${iconi('wallet')}<span>Add your <b>UPI ID</b> in <a href="#/settings?open=org">Business &amp; Users</a> so customers get a Pay by UPI button and QR in every message.</span></p>`}
     ${s ? `<div class="sumstrip">
       <div class="get"><span>Received, last 7 days</span><b>${inr0(s.received)}</b><small>${hi ? `${s.payers} ग्राहकों से` : `from ${nCust(s.payers)}`}</small></div>
       <a href="#/vaade"><span>Promised this week</span><b>${inr0(s.promised)}</b><small>${hi ? `${s.promised_n} वादे` : `${s.promised_n} promise${s.promised_n === 1 ? '' : 's'}`}</small></a>
@@ -6904,7 +7001,7 @@ route(/^recovery\/(\d+)$/, async (el, m) => {
       <div class="panel no-print"><div class="row">
         <label class="f inline-f">RBI Bank Rate (%)<input id="rate" type="number" step="0.01" min="0" max="30" value="${esc(rate)}" style="width:100px"></label>
         <button class="btn" id="apply">Work out interest</button><span class="muted small">Check today's Bank Rate on <a href="https://www.rbi.org.in" target="_blank" rel="noopener">rbi.org.in</a>. MSMED interest is 3 × that, compounded monthly.</span></div>
-        ${f.msme ? '' : '<p class="warnbox" style="margin-top:10px">MSMED Act interest is for micro and small enterprises with Udyam registration. Add your Udyam number in <a href="#/settings">Settings → Business profile</a> to claim it. This file still has the statement, the evidence and a plain demand notice.</p>'}</div>
+        ${f.msme ? '' : '<p class="warnbox" style="margin-top:10px">MSMED Act interest is for micro and small enterprises with Udyam registration. Add your Udyam number in <a href="#/settings?open=org">Settings → Business profile</a> to claim it. This file still has the statement, the evidence and a plain demand notice.</p>'}</div>
       <div class="doc-paper recovery">
         <div class="hdr"><div><div class="oname"><b>${esc(O.name)}</b></div><div>${addr(O)}</div>${O.gstin ? `<div>GSTIN: ${esc(O.gstin)}</div>` : ''}${f.udyam ? `<div>Udyam: ${esc(f.udyam)}</div>` : ''}</div>
           <div class="meta"><div class="title">STATEMENT OF DUES</div><div>As on ${fdate(f.today)}</div></div></div>
