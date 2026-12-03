@@ -886,6 +886,26 @@ export const HI = {
   "Returned by courier (RTO)": "कूरियर से वापस आया (RTO)",
   "Sale complete": "बिक्री पूरी",
   "This list does not exist.": "यह लिस्ट मौजूद नहीं है।",
+  // phase 2 screens 2026-12: bill view, report periods, collections and khata as cards
+  "Dates…": "तारीखें…",
+  "Download, print": "डाउनलोड, प्रिंट",
+  "Week report": "हफ़्ते की रिपोर्ट",
+  "Assets = Liabilities + Equity": "संपत्ति = देनदारियाँ + पूँजी",
+  ": download the GSTR-1 file and match your GSTR-2B.": ": GSTR-1 फ़ाइल डाउनलोड करें और अपना GSTR-2B मिलाएँ।",
+  "Net loss": "शुद्ध घाटा",
+  "Credit carried forward": "आगे जाने वाला क्रेडिट",
+  "no mobile": "मोबाइल नहीं",
+  "due now": "अभी बकाया",
+  "Who collected what": "किसने कितना वसूला",
+  "Collected by": "किसने लिया",
+  "Statement": "स्टेटमेंट",
+  "Send a reminder": "रिमाइंडर भेजें",
+  "Send balance statement": "बकाया का स्टेटमेंट भेजें",
+  "Every receipt can go to the customer on WhatsApp with the collector's name, so cash taken by staff cannot quietly go missing.": "हर रसीद वसूलने वाले के नाम के साथ ग्राहक को WhatsApp पर जा सकती है, ताकि स्टाफ़ का लिया कैश चुपचाप गायब न हो।",
+  "Every entry goes to the customer on WhatsApp or SMS before it counts, with a private link where they see and confirm their khata. A sent entry is never deleted, only reversed, so both sides trust the record.": "हर एंट्री गिनी जाने से पहले WhatsApp या SMS पर ग्राहक को जाती है, एक निजी लिंक के साथ जहाँ वे अपना खाता देखकर पक्का करते हैं। भेजी गई एंट्री कभी मिटती नहीं, सिर्फ़ उलटी होती है, ताकि दोनों तरफ़ भरोसा रहे।",
+  "Make payment": "भुगतान करें",
+  "Paid in full": "पूरा चुका दिया",
+  "Due today": "आज देय",
 };
 /* Lines with numbers, dates or names in them: the whole line must match; $1, $2… keep what was there. */
 // lines with numbers in the promises and cash screens

@@ -1840,3 +1840,70 @@ body.no-bnav .posbar { bottom: calc(8px + env(safe-area-inset-bottom, 0px)); }
 .ico.i { display: inline-block; width: 1.05em; height: 1.05em; vertical-align: -.17em; margin-right: 4px; }
 .refer-ico .ico { width: 30px; height: 30px; color: var(--brand); }
 .vmicrow .btn .ico, #vmic .ico { width: 20px; height: 20px; }
+
+/* ======================================================================= a bill's own page: who, how much, when, how much paid */
+.docsum { display: grid; gap: 12px; }
+.docsum .ds-top { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.docsum .ds-who { display: flex; align-items: center; gap: 10px; min-width: 0; color: var(--ink); text-decoration: none; }
+.docsum .ds-who:hover b { text-decoration: underline; }
+.docsum .ds-who span:not(.av) { display: flex; flex-direction: column; min-width: 0; }
+.docsum .ds-who b { font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.docsum .ds-who small { color: var(--muted); font-size: 12.5px; }
+.docsum .ds-amt { text-align: right; flex: none; }
+.docsum .ds-amt b { display: block; font-size: 24px; font-weight: 720; letter-spacing: -.01em; font-variant-numeric: tabular-nums; }
+.docsum .ds-amt small { color: var(--muted); font-size: 12.5px; }
+.docsum .late { color: var(--late); }
+.docsum .ok { color: var(--ok); }
+.docsum .ds-bar { height: 6px; border-radius: 99px; background: var(--soft); overflow: hidden; }
+.docsum .ds-bar i { display: block; height: 100%; background: var(--brand-fill); border-radius: 99px; }
+.docsum .ds-pb { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; color: var(--muted); margin-top: -6px; }
+.docsum .ds-pb b { color: var(--ink); font-variant-numeric: tabular-nums; }
+.docsum .ds-pb .late b { color: var(--late); }
+.docsum .ds-links { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13.5px; color: var(--muted); }
+.docsum .ds-set { display: flex; flex-wrap: wrap; gap: 8px 16px; padding-top: 10px; border-top: 1px solid var(--line); }
+.docsum .ds-set label { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; color: var(--muted); font-weight: 600; }
+.docsum .ds-set select { width: auto; min-width: 150px; min-height: 36px; padding: 4px 30px 4px 10px; font-size: 13.5px; }
+.hide-amt .docsum .ds-amt b, .hide-amt .docsum .ds-pb b { filter: blur(7px); }
+@media print { .hide-amt .docsum .ds-amt b, .hide-amt .docsum .ds-pb b { filter: none; } }
+@media (max-width: 600px) {
+  .docsum .ds-amt b { font-size: 21px; }
+  .docsum .ds-set { flex-direction: column; align-items: stretch; }
+  .docsum .ds-set label { justify-content: space-between; }
+  .docsum .ds-set select { flex: 1; max-width: 70%; }
+}
+
+/* ---- a new bill: the party picker with its + New beside it; on a phone the item cell takes the whole card width ---- */
+.f.pickf { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--muted); font-weight: 600; grid-column: span 2; }
+.f.pickf .pick { display: flex; gap: 8px; }
+.f.pickf .pick select { flex: 1; min-width: 0; }
+.f.pickf .pick .btn { flex: none; }
+@media (max-width: 600px) { .f.pickf { grid-column: auto; } }
+@media (max-width: 860px) {
+  .tbl-wrap .t.lines td { white-space: normal; }
+  .tbl-wrap .t.lines td:first-child { position: static; min-width: 0; max-width: none; box-shadow: none; background: none; }
+  .t.lines td.c-item select, .t.lines td.c-item input[name=description] { width: 100%; }
+}
+/* khata: flags under the name, and a one-line note in place of a heavy box */
+.lc .lflags { display: flex; gap: 4px; margin-top: 3px; flex-wrap: wrap; }
+.lnote { display: flex; align-items: flex-start; gap: 6px; }
+.lnote .ico.i { flex: none; margin-top: 2px; }
+.lnote.warnline { color: var(--act-text); font-weight: 600; }
+
+/* reports: org and period under the title, period chips, dates form folded */
+.rsub { margin: -6px 0 10px; font-size: 14px; }
+.perbar { margin-bottom: 12px; }
+.perbar .fchips { padding-bottom: 6px; }
+.perbar .fchips .ico.i { width: 15px; height: 15px; }
+.perform { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; }
+.perform[hidden] { display: none; }
+.perform .f { margin: 0; }
+.sumstrip .late b { color: var(--late); }
+/* collections: section heads over card lists */
+.sechead { display: flex; align-items: center; gap: 8px; margin: 18px 0 8px; }
+.sechead h3 { margin: 0; }
+.vq-note { margin: 8px 2px 12px; }
+details.vq-later.panel { margin-bottom: 14px; }
+.lc .lx .btn .ico.i { width: 15px; height: 15px; }
+@media (max-width: 600px) { .lc .lx .btn span { display: none; } .lc .lx .btn { padding: 6px 9px; } }
+.lc .lflags small { align-self: center; }
+.secbox { margin-bottom: 14px; }

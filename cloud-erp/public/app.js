@@ -1925,10 +1925,9 @@ route(/^new\/([A-Z]+)$/, async (el, m, q) => {
     ${isShort ? `<div class="panel warnbox">Goods that never came on ${esc(draft.ref_number)}: they are claimed back from the supplier at the bill's price, and ${esc(draft.ref_number)} stops waiting for them. Keep only the lines and quantities that are short.</div>`
       : isNote ? `<div class="panel muted">${isSale ? 'A credit note lowers what the customer owes' : 'A debit note lowers what you owe the supplier'} without any goods moving: rate difference, discount, short supply or damage claim. Enter the difference per unit on each line that changes.</div>` : ''}
     <div class="panel"><div class="form">
-      <label class="f">${isSale ? 'Customer' : 'Supplier'}
-        ${fromDoc ? `<input value="${esc((parties.find((p) => p.id === draft.party_id) || {}).name || '')}" disabled><input type="hidden" name="party_id" value="${draft.party_id}">`
-          : `<select name="party_id" required><option value="">Choose…</option>${plist.map((p) => `<option value="${p.id}" ${p.id === +draft.party_id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>`}</label>
-      ${fromDoc ? '' : `<label class="f">&nbsp;<button type="button" class="btn" id="newparty">+ New ${side}</button></label>`}
+      ${fromDoc ? `<label class="f">${isSale ? 'Customer' : 'Supplier'}<input value="${esc((parties.find((p) => p.id === draft.party_id) || {}).name || '')}" disabled><input type="hidden" name="party_id" value="${draft.party_id}"></label>`
+        : `<div class="f pickf"><label for="dparty">${isSale ? 'Customer' : 'Supplier'}</label><div class="pick"><select name="party_id" id="dparty" required><option value="">Choose…</option>${plist.map((p) => `<option value="${p.id}" ${p.id === +draft.party_id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+          <button type="button" class="btn" id="newparty">+ New ${side}</button></div></div>`}
       <label class="f">Date<input type="date" name="date" value="${esc(draft.date)}"${minDate() ? ` min="${minDate()}"` : ''}></label>
       ${refField ? `<label class="f">${type === 'GRN' ? 'Supplier challan / bill no.' : 'Supplier bill no.'}<input name="party_ref" maxlength="40" value="${esc(draft.party_ref || '')}" autocomplete="off"></label>` : ''}
       ${billFirst ? `<label class="f check wide"><input type="checkbox" name="transit"> <span>Goods not received yet (on the way)<small class="help">Stock comes in when the goods arrive: Purchase → Receive Goods.</small></span></label>` : ''}
@@ -2514,6 +2513,31 @@ function writeOffForm(d) {
   return f;
 }
 
+/* the top of a bill: who it is for, what it comes to, when it is due and how much is paid; then the links and the settings */
+function docSummary(d, p) {
+  const hi = LANG === 'hi', money = ['INV', 'BILL'].includes(d.type) && d.status !== 'cancelled', open = money && d.balance > 0.005;
+  const late = open && (d.due_date || d.date) < ME.today, days = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+  const when = !money ? `${fdate(d.date)}` : !open ? (hi ? 'पूरा चुका' : 'Paid in full')
+    : late ? (hi ? `${days(d.due_date || d.date, ME.today)} दिन देर · देय था ${fdate(d.due_date || d.date)}` : `${days(d.due_date || d.date, ME.today)} days late · was due ${fdate(d.due_date || d.date)}`)
+    : d.due_date && d.due_date > ME.today ? (hi ? `देय ${fdate(d.due_date)} · ${days(ME.today, d.due_date)} दिन में` : `Due ${fdate(d.due_date)} · in ${days(ME.today, d.due_date)} days`) : (hi ? 'आज देय' : 'Due today');
+  const pct = money && d.total > 0 ? Math.max(0, Math.min(100, Math.round(d.paid / d.total * 100))) : 0;
+  const links = [
+    d.parent ? `<span>From <a href="#/doc/${d.parent.id}">${esc(d.parent.number)}</a></span>` : '',
+    d.children.length ? `<span>Follow-ups: ${d.children.map((c) => `<a href="#/doc/${c.id}">${esc(c.number)}</a> ${badge(c.status)}`).join(' ')}</span>` : '',
+    d.type === 'SO' && d.ship === 'confirmed' ? '<span class="badge b-paid">Confirmed by customer</span>' : '',
+    d.type === 'DN' && d.ship ? `<span>${shipText(d)}</span>` : '',
+    d.settlements.length ? `<span>Settled by: ${d.settlements.map((x) => `${esc(x.number)} (${inr(x.amount)})`).join(', ')}</span>` : '',
+  ].filter(Boolean);
+  return `<div class="panel docsum no-print">
+    <div class="ds-top">${p.name ? `<a class="ds-who" href="#/party/${p.id}">${avatar(p.name)}<span><b data-keep>${esc(p.name)}</b>${p.phone ? `<small data-keep>${esc(p.phone)}</small>` : ''}</span></a>` : '<span></span>'}
+      <div class="ds-amt"><b data-keep>${inr(d.total)}</b><small class="${late ? 'late' : open ? '' : money ? 'ok' : ''}" data-keep>${when}</small></div></div>
+    ${money ? `<div class="ds-bar" role="img" aria-label="${pct}% paid"><i style="width:${pct}%"></i></div>
+      <div class="ds-pb"><span>Paid <b data-keep>${inr(d.paid)}</b></span><span class="${late ? 'late' : ''}">Balance <b data-keep>${inr(d.balance)}</b></span></div>` : ''}
+    ${links.length ? `<div class="ds-links">${links.join('')}</div>` : ''}
+    <div class="ds-set">${['SO', 'DN', 'INV'].includes(d.type) && d.status !== 'cancelled' ? `<label>Payment<select id="paymode" ${ME.can.sales || ME.can.stock ? '' : 'disabled'}>${PAY_OPTS.map(([v, t]) => `<option value="${v}" ${(d.pay_mode || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
+      <label>Design<select id="design">${designOptions(d.design || '', true)}</select></label></div>
+  </div>`;
+}
 route(/^doc\/(\d+)$/, async (el, m) => {
   const d = await GET('/api/docs/' + m[1]);
   const T = ME.doc_types[d.type], o = d.org, p = d.party || {};
@@ -2529,8 +2553,8 @@ route(/^doc\/(\d+)$/, async (el, m) => {
       main.push(`<a class="btn primary" href="#/receive?bill=${d.id}">Receive goods</a>`);
       more.push(`<a class="btn" href="#/new/DNOTE?from=${d.id}&short=1">Close short: supplier credits it</a>`, '<button class="btn" id="woff">Write off: damaged / lost on the way</button>');
     }
-    if (['INV', 'BILL'].includes(d.type) && d.balance > 0) main.push(`<button class="btn" id="pay">${d.type === 'INV' ? 'Receive payment' : 'Record payment'}</button>`);
-    if (['INV', 'SRET', 'CNOTE', 'QUOTE', 'SO'].includes(d.type)) { main.push(`<button class="btn got" id="wa">WhatsApp</button>`); more.push(...(p.phone ? ['<button class="btn" id="sms">Send SMS</button>'] : []), `<button class="btn" id="link">Copy customer link</button>`, ...(ME.can.sales ? ['<button class="btn" id="unshare">Stop sharing link</button>'] : [])); }
+    if (['INV', 'BILL'].includes(d.type) && d.balance > 0) main.push(`<button class="btn act" id="pay">${icon(d.type === 'INV' ? 'in' : 'out')}<span>${d.type === 'INV' ? 'Receive payment' : 'Record payment'}</span></button>`);
+    if (['INV', 'SRET', 'CNOTE', 'QUOTE', 'SO'].includes(d.type)) { main.push(`<button class="btn primary" id="wa">${icon('chat')}<span>WhatsApp</span></button>`); more.push(...(p.phone ? ['<button class="btn" id="sms">Send SMS</button>'] : []), `<button class="btn" id="link">Copy customer link</button>`, ...(ME.can.sales ? ['<button class="btn" id="unshare">Stop sharing link</button>'] : [])); }
     for (const [k, v] of next) if (!waiting && (hasOpen || v.note)) more.push(`<a class="btn" href="#/new/${k}?from=${d.id}">${['SRET', 'PRET'].includes(k) ? 'Return goods' : v.note ? (k === 'CNOTE' ? 'Credit note' : 'Debit note') : 'Make ' + esc(v.label)}</a>`);
     if (d.type === 'SO' && hasOpen && !waiting && (ME.can.sales || (ME.can.stock && !limits().no_dispatch))) main.push(`<a class="btn primary" href="#/pack/${d.id}">Pack &amp; check (scan)</a>`);
     if (['SO', 'DN', 'INV'].includes(d.type)) more.push(`<a class="btn" href="#/shiplabel/${d.id}">Shipping label</a>`);
@@ -2548,7 +2572,7 @@ route(/^doc\/(\d+)$/, async (el, m) => {
   }
   if (d.status !== 'cancelled' && ['INV', 'SRET', 'CNOTE', 'QUOTE', 'SO', 'DN'].includes(d.type)) more.unshift('<button class="btn" id="pdfdl">Download PDF file</button>');
   if (d.status !== 'cancelled' && d.type === 'INV' && escposWanted()) more.unshift('<button class="btn" id="thermalrc">Print receipt on thermal printer</button>');
-  main.push(`<button class="btn primary" data-act="print">Print / PDF</button>`);
+  main.push(`<button class="btn" data-act="print">${icon('printer')}<span>Print / PDF</span></button>`);
   const actions = [...main, more.length ? `<details class="more-menu"><summary class="btn" aria-label="More actions">More &#9662;</summary><div class="menu">${more.join('')}</div></details>` : ''];
   el.innerHTML = head(`${esc(d.number)} ${badge(d.status)}`, actions.join('')) + `
     ${d.needs_ewb ? `<div class="panel warnbox no-print"><b>E-way bill needed?</b> Goods worth more than ${inr0(d.ewb_limit)} are moving with this ${esc(d.label.split(' (')[0].toLowerCase())} and it has no e-way bill number yet. Make one before the goods leave (a few states allow more inside the state). <button class="btn small" id="ewbGo">Make e-way bill</button></div>` : ''}
@@ -2562,15 +2586,7 @@ route(/^doc\/(\d+)$/, async (el, m) => {
       { h: 'Value + GST reversed', num: 1, f: (w) => `${inr(w.value)} + ${inr(w.gst)}` },
       { h: '', f: (w) => (w.status === 'cancelled' ? badge('cancelled') : ME.can.purchase && !limits().no_cancel ? `<button class="btn sm danger" data-wox="${w.id}">Cancel</button>` : '') }], d.write_offs)}</div>` : ''}
     ${waiting ? `<div class="panel warnbox no-print">This purchase order is above the approval limit of ${inr0(ME.org.approvals.po_above)}. ${ME.can.settings ? 'Check it and tap <b>Approve</b>; to refuse it, cancel it.' : 'The owner or an admin has to approve it before goods can be received against it.'}</div>` : ''}
-    <div class="panel no-print"><div class="row">
-      ${d.parent ? `<span>From <a href="#/doc/${d.parent.id}">${esc(d.parent.number)}</a></span>` : ''}
-      ${d.children.length ? `<span>Follow-ups: ${d.children.map((c) => `<a href="#/doc/${c.id}">${esc(c.number)}</a> ${badge(c.status)}`).join(' ')}</span>` : ''}
-      ${['SO', 'DN', 'INV'].includes(d.type) && d.status !== 'cancelled' ? `<label class="f inline-f">Payment<select id="paymode" ${ME.can.sales || ME.can.stock ? '' : 'disabled'}>${PAY_OPTS.map(([v, t]) => `<option value="${v}" ${(d.pay_mode || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select></label>` : ''}
-      ${d.type === 'SO' && d.ship === 'confirmed' ? '<span class="badge b-paid">Confirmed by customer</span>' : ''}
-      ${d.type === 'DN' && d.ship ? `<span>${shipText(d)}</span>` : ''}
-      ${['INV', 'BILL'].includes(d.type) ? `<span class="spacer"></span><span>Paid <b>${inr(d.paid)}</b> &middot; Balance <b>${inr(d.balance)}</b></span>` : ''}
-      <label class="f inline-f">Design<select id="design">${designOptions(d.design || '', true)}</select></label>
-    </div>${d.settlements.length ? `<div class="muted" style="margin-top:8px">Settled by: ${d.settlements.map((s) => `${esc(s.number)} (${inr(s.amount)})`).join(', ')}</div>` : ''}</div>
+    ${docSummary(d, p)}
     ${docPaper(d)}`;
   fitPapers(el);
   if ($('#paymode')) $('#paymode').onchange = async (e) => {
@@ -3940,19 +3956,21 @@ async function wavePick(el, ids) {
 /* ======================================================================= khata */
 route(/^khata$/, async (el, m, q) => {
   const k = await GET('/api/khata');
-  const pend = k.rows.reduce((s, r) => s + (r.pending || 0), 0);
+  const pend = k.rows.reduce((s, r) => s + (r.pending || 0), 0), hi = LANG === 'hi';
+  const nGet = k.rows.filter((r) => r.balance > 0).length, nGive = k.rows.filter((r) => r.balance < 0).length;
   el.innerHTML = head('Khata Book', `<button class="btn primary" id="new">+ Add entry</button>`) + `
-    <div class="khata-sum"><div class="kpi"><div class="l">You will get</div><div class="v get">${inr(k.you_will_get)}</div></div>
-      <div class="kpi"><div class="l">You will give</div><div class="v give">${inr(k.you_will_give)}</div></div></div>
-${ME.org.upi_id ? '' : '<div class="panel warnbox">Add your <b>UPI ID</b> in <a href="#/settings">Business &amp; Users</a> so customers get a <b>Pay by UPI</b> button and QR in every message.</div>'}
-    ${pend ? `<div class="panel warnbox">${pend} entr${pend === 1 ? 'y is' : 'ies are'} not sent yet. They do not count until you send them to the customer.</div>` : ''}
-    <div class="panel"><input id="search" placeholder="Search name or mobile…"></div><div class="panel flush" id="list"></div>
-    <p class="muted">Every entry is sent to the customer on WhatsApp or SMS before it counts, with a private link where they can see and confirm their khata. Sent entries cannot be deleted, only reversed, so both sides can trust the record.</p>`;
-  const cols = [{ h: 'Name', f: (r) => `<b>${esc(r.name)}</b><div class="muted">${esc(r.phone || '')}</div>${r.pending ? ` <span class="badge b-partial">${r.pending} not sent</span>` : ''}${r.disputed ? ` <span class="badge b-unpaid">${r.disputed} disputed</span>` : ''}` },
-    { h: 'Last entry', f: (r) => fdate(r.last_date), cls: 'hide-sm' },
-    { h: 'Balance', num: 1, f: (r) => r.balance === 0 ? '<span class="muted">settled</span>' : `<span class="${r.balance > 0 ? 'pos' : 'neg'}">${inr(Math.abs(r.balance))}</span><div class="muted">${r.balance > 0 ? "you'll get" : "you'll give"}</div>` }];
-  const draw = (f) => { const r = k.rows.filter((x) => !f || (x.name + ' ' + x.phone).toLowerCase().includes(f)); $('#list').innerHTML = table(cols, r, { onRow: true, empty: f ? 'No match.' : emptyCta('Write down credit here. Each entry goes to the customer on WhatsApp, so both sides agree.', '<button class="btn primary" data-nk>+ Add first entry</button>', 'people') });
-    if ($('[data-nk]', el)) $('[data-nk]', el).onclick = () => $('#new').click(); bindRows($('#list'), r, (x) => go('khata/' + x.id)); };
+    <div class="sumstrip"><div class="get"><span>You'll get</span><b>${inr0(k.you_will_get)}</b><small data-keep>${hi ? `${nGet} लोगों से` : `from ${nGet} ${nGet === 1 ? 'person' : 'people'}`}</small></div>
+      <div class="give"><span>You'll give</span><b>${inr0(k.you_will_give)}</b><small data-keep>${hi ? `${nGive} लोगों को` : `to ${nGive} ${nGive === 1 ? 'person' : 'people'}`}</small></div></div>
+    ${pend ? `<div class="lnote warnline">${iconi('send')}<span data-keep>${hi ? `${pend} एंट्री अभी भेजी नहीं गई। ग्राहक को भेजने के बाद ही गिनी जाती हैं।` : `${pend} entr${pend === 1 ? 'y is' : 'ies are'} not sent yet. They count once the customer gets them.`}</span></div>` : ''}
+    ${ME.org.upi_id ? '' : `<div class="lnote">${iconi('wallet')}<span>${LANG === 'hi' ? '<a href="#/settings">सेटिंग्स</a> में अपना <b>UPI ID</b> जोड़ें, ताकि हर संदेश में <b>UPI से चुकाएँ</b> बटन और QR हो।' : 'Add your <b>UPI ID</b> in <a href="#/settings">Settings</a> so every message has a <b>Pay by UPI</b> button and QR.'}</span></div>`}
+    <input id="search" class="lsearch" placeholder="Search name or mobile…" aria-label="Search khata">
+    <div id="list"></div>
+    <p class="lnote">Every entry goes to the customer on WhatsApp or SMS before it counts, with a private link where they see and confirm their khata. A sent entry is never deleted, only reversed, so both sides trust the record.</p>`;
+  const card = (r) => `${avatar(r.name)}<div class="lm"><b>${esc(r.name)}</b><small data-keep>${[r.phone ? esc(r.phone) : '', r.last_date ? (hi ? `आख़िरी एंट्री ${fdate(r.last_date)}` : `last entry ${fdate(r.last_date)}`) : ''].filter(Boolean).join(' · ')}</small>
+      ${r.pending || r.disputed ? `<span class="lflags">${r.pending ? `<span class="pill low" data-keep>${hi ? `${r.pending} भेजी नहीं` : `${r.pending} not sent`}</span>` : ''}${r.disputed ? `<span class="pill out" data-keep>${hi ? `${r.disputed} पर सवाल` : `${r.disputed} disputed`}</span>` : ''}</span>` : ''}</div>
+    <div class="la">${r.balance === 0 ? '<small>settled</small>' : `<b class="${r.balance > 0 ? 'get' : 'give'}">${inrp(Math.abs(r.balance))}</b><small>${r.balance > 0 ? "you'll get" : "you'll give"}</small>`}</div>`;
+  const draw = (f) => { const r = k.rows.filter((x) => !f || (x.name + ' ' + x.phone).toLowerCase().includes(f)); cardList($('#list'), r, card, (x) => go('khata/' + x.id), { empty: f ? '<div class="empty">No match.</div>' : '<div class="panel">' + emptyCta('Write down credit here. Each entry goes to the customer on WhatsApp, so both sides agree.', '<button class="btn primary" data-nk>+ Add first entry</button>', 'people') + '</div>' });
+    if ($('[data-nk]', el)) $('[data-nk]', el).onclick = () => $('#new').click(); };
   draw('');
   $('#search').oninput = (e) => draw(e.target.value.toLowerCase());
   $('#new').onclick = () => modal('New khata entry', [{ k: 'name', label: 'Name', required: true }, { k: 'phone', label: 'Mobile (to send the entry)', type: 'tel' },
@@ -4944,9 +4962,26 @@ route(/^daybook$/, async (el, m, q) => {
 });
 
 /* ======================================================================= reports */
-const periodBar = (d, extra = '') => `<div class="panel no-print"><form class="row" id="per">${d.from ? `<label class="f">From<input type="date" name="from" value="${d.from}"></label>` : ''}
-  <label class="f">${d.from ? 'To' : 'As on'}<input type="date" name="to" aria-label="To date" value="${d.to || d.as_of || ME.today}"></label>${extra}<label class="f">&nbsp;<button class="btn">Show</button></label>
-  <span class="spacer"></span><label class="f">&nbsp;<span class="row"><button type="button" class="btn" id="csv">CSV</button><button type="button" class="btn" data-act="print">Print</button></span></label></form></div>`;
+/* Report periods as chips: one tap for this month, last month and the two financial years; "Dates…" opens From/To for anything else.
+   Reports "as on" a day get Today and the last month-end and year-end. */
+const dayShift = (s, n) => { const x = new Date(s + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const monthStart = (s, back = 0) => { const x = new Date(s.slice(0, 7) + '-01T00:00:00Z'); x.setUTCMonth(x.getUTCMonth() - back); return x.toISOString().slice(0, 10); };
+const fyStartOf = (s) => { const f = ME.org.fy_start || '04-01'; return s.slice(5) >= f ? `${s.slice(0, 4)}-${f}` : `${+s.slice(0, 4) - 1}-${f}`; };
+const fyLabel = (start) => `FY ${start.slice(0, 4)}-${String((+start.slice(0, 4) + 1) % 100).padStart(2, '0')}`;
+function periodChips(d, path, keep) {
+  const t = ME.today, to = d.to || d.as_of || t;
+  const fy = fyStartOf(t), lfy = `${+fy.slice(0, 4) - 1}${fy.slice(4)}`;
+  const opts = d.from
+    ? [['This month', monthStart(t), t], ['Last month', monthStart(t, 1), dayShift(monthStart(t), -1)], [fyLabel(fy), fy, t], [fyLabel(lfy), lfy, dayShift(fy, -1)]]
+    : [['Today', '', t], [fdate(dayShift(monthStart(t), -1)), '', dayShift(monthStart(t), -1)], [fdate(dayShift(fy, -1)), '', dayShift(fy, -1)]];
+  const on = opts.findIndex(([, f, x]) => (!d.from || d.from === f) && to === x);
+  const href = (f, x) => `#/${path}?${new URLSearchParams({ ...keep, ...(f ? { from: f } : {}), to: x })}`;
+  const hidden = Object.entries(keep).map(([k, v]) => `<input type="hidden" name="${k}" value="${esc(v)}">`).join('');
+  return `<div class="perbar no-print"><div class="fchips" role="group" aria-label="${d.from ? 'Period' : 'As on'}">${opts.map(([l, f, x], i) => `<a href="${href(f, x)}" class="${i === on ? 'on' : ''}">${esc(l)}</a>`).join('')}
+    <button type="button" class="${on < 0 ? 'on' : ''}" id="perdates" aria-expanded="${on < 0}">${iconi('calendar')}<span>Dates…</span></button></div>
+    <form class="perform" id="per" ${on < 0 ? '' : 'hidden'}>${d.from ? `<label class="f">From<input type="date" name="from" value="${d.from}"></label>` : ''}
+    <label class="f">${d.from ? 'To' : 'As on'}<input type="date" name="to" value="${to}"></label>${hidden}<button class="btn">Show</button></form></div>`;
+}
 /* ======================================================================= GST returns (src/gstr.js)
    GSTR-1: the file the GST portal takes (Returns → GSTR-1 → Prepare offline → Upload), and the GSTR-3B figures.
    GSTR-2B: the file the user downloads from the portal is read on this device and matched with the purchase bills.
@@ -5105,13 +5140,13 @@ route(/^gstr$/, async (el, m, q) => {
   if (gstr2bLast && gstr2bLast.month === month) run(gstr2bLast);
 });
 route(/^reports\/([a-z-]+)$/, async (el, m, q) => {
-  const name = m[1], qs = q.toString();
+  const name = m[1], qs = q.toString(), hi = LANG === 'hi';
   const d = await GET(`/api/reports/${name}?${qs}`);
   let html = '', csv = null;
   const amt = (r) => inr(r.amount);
   if (name === 'pnl') {
-    html = `<div class="kpis"><div class="kpi"><div class="l">Sales</div><div class="v">${inr0(d.sales)}</div></div><div class="kpi"><div class="l">Gross profit</div><div class="v">${inr0(d.gross_profit)}</div><div class="s">${d.gross_margin}% margin</div></div>
-      <div class="kpi"><div class="l">Net profit</div><div class="v ${d.net_profit >= 0 ? 'pos' : 'neg'}">${inr0(d.net_profit)}</div></div></div>
+    html = `<div class="sumstrip"><div><span>Sales</span><b>${inr0(d.sales)}</b><small>${hi ? 'इस समय में' : 'in this period'}</small></div><div><span>Gross profit</span><b>${inr0(d.gross_profit)}</b><small>${hi ? `${d.gross_margin}% मार्जिन` : `${d.gross_margin}% margin`}</small></div>
+      <div class="${d.net_profit >= 0 ? 'get' : 'late'}"><span>${d.net_profit >= 0 ? 'Net profit' : 'Net loss'}</span><b>${inr0(Math.abs(d.net_profit))}</b><small>${hi ? 'सारे खर्च घटाकर' : 'after all expenses'}</small></div></div>
       <div class="grid g2"><div class="panel flush">${table([{ h: 'Income', k: 'name' }, { h: 'Amount', num: 1, f: amt }], d.income)}
       <div class="totals" style="padding:8px 14px"><div class="grand"><span>Total income</span><span>${inr(d.total_income)}</span></div></div></div>
       <div class="panel flush">${table([{ h: 'Expenses', k: 'name' }, { h: 'Amount', num: 1, f: amt }], d.expense)}
@@ -5119,7 +5154,7 @@ route(/^reports\/([a-z-]+)$/, async (el, m, q) => {
     csv = [['Section', 'Account', 'Amount'], ...d.income.map((r) => ['Income', r.name, r.amount]), ...d.expense.map((r) => ['Expense', r.name, r.amount]), ['', 'Net profit', d.net_profit]];
   } else if (name === 'balance-sheet') {
     const sec = (t, rows, tot) => `<div class="panel flush">${table([{ h: t, k: 'name' }, { h: 'Amount', num: 1, f: amt }], rows)}<div class="totals" style="padding:8px 14px"><div class="grand"><span>Total ${t.toLowerCase()}</span><span>${inr(tot)}</span></div></div></div>`;
-    html = `<div class="panel ${d.balanced ? '' : 'err'}">${d.balanced ? '✔ Assets = Liabilities + Equity' : 'The balance sheet does not balance. Contact support.'}</div>
+    html = `<div class="panel ${d.balanced ? '' : 'err'}">${d.balanced ? `${iconi('check')} Assets = Liabilities + Equity` : 'The balance sheet does not balance. Contact support.'}</div>
       <div class="grid g2"><div>${sec('Assets', d.assets, d.total_assets)}</div><div>${sec('Liabilities', d.liabilities, d.total_liabilities)}${sec('Equity', d.equity, d.total_equity)}</div></div>`;
     csv = [['Section', 'Account', 'Amount'], ...d.assets.map((r) => ['Assets', r.name, r.amount]), ...d.liabilities.map((r) => ['Liabilities', r.name, r.amount]), ...d.equity.map((r) => ['Equity', r.name, r.amount])];
   } else if (name === 'trial-balance') {
@@ -5128,8 +5163,8 @@ route(/^reports\/([a-z-]+)$/, async (el, m, q) => {
     csv = [['Code', 'Account', 'Debit', 'Credit'], ...d.rows.map((r) => [r.code, r.name, r.debit, r.credit])];
   } else if (name === 'gst') {
     const cols = [{ h: 'Rate', f: (r) => r.rate === '' ? '' : r.rate + '%' }, { h: 'Type', k: 'kind' }, { h: 'Taxable', num: 1, f: (r) => inr(r.taxable) }, { h: 'CGST', num: 1, f: (r) => inr(r.cgst) }, { h: 'SGST', num: 1, f: (r) => inr(r.sgst) }, { h: 'IGST', num: 1, f: (r) => inr(r.igst) }, { h: 'Total tax', num: 1, f: (r) => inr(r.tax) }];
-    html = `<div class="kpis"><div class="kpi"><div class="l">Output tax (sales)</div><div class="v">${inr0(d.outward.total.tax)}</div></div><div class="kpi"><div class="l">Input credit (purchases)</div><div class="v">${inr0(d.inward.total.tax)}</div></div>
-      <div class="kpi"><div class="l">Net GST payable</div><div class="v ${d.net_payable > 0 ? 'neg' : 'pos'}">${inr0(d.net_payable)}</div></div></div>
+    html = `<div class="sumstrip"><div><span>Output tax (sales)</span><b>${inr0(d.outward.total.tax)}</b></div><div><span>Input credit (purchases)</span><b>${inr0(d.inward.total.tax)}</b></div>
+      <div class="${d.net_payable > 0 ? 'give' : 'get'}"><span>${d.net_payable > 0 ? 'Net GST payable' : 'Credit carried forward'}</span><b>${inr0(Math.abs(d.net_payable))}</b></div></div>
       <div class="panel flush"><div style="padding:14px 16px 0"><h3>Outward supplies (GSTR-1 / 3B)</h3></div>${table(cols, d.outward.rows.concat(d.outward.rows.length ? [{ ...d.outward.total, rate: '', kind: 'Total' }] : []), { empty: 'No sales in this period.' })}</div>
       <div class="panel flush"><div style="padding:14px 16px 0"><h3>Inward supplies (input tax credit)</h3></div>${table(cols, d.inward.rows.concat(d.inward.rows.length ? [{ ...d.inward.total, rate: '', kind: 'Total' }] : []), { empty: 'No purchases in this period.' })}</div>
       ${d.itc_reversed && d.itc_reversed.n ? `<div class="panel"><h3>Input credit reversed: goods lost or damaged on the way (GSTR-3B 4(B)(2))</h3>
@@ -5152,9 +5187,13 @@ route(/^reports\/([a-z-]+)$/, async (el, m, q) => {
     csv = [['Number', 'Date', 'Party', 'GSTIN', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total', 'Status'], ...d.rows.map((r) => [r.number, r.date, r.party, r.gstin, r.taxable, r.cgst, r.sgst, r.igst, r.total, r.status])];
   } else throw new Error('Unknown report.');
   const titles = { pnl: 'Profit & Loss', 'balance-sheet': 'Balance Sheet', 'trial-balance': 'Trial Balance', gst: 'GST Summary', ageing: 'Outstanding (Ageing)', register: 'Registers' };
-  const keep = ['kind', 'type'].filter((k) => q.get(k)).map((k) => `<input type="hidden" name="${k}" value="${esc(q.get(k))}">`).join('');
-  el.innerHTML = head(titles[name] + ` <span class="muted" style="font-size:14px;font-weight:400">${esc(ME.org.name)}${d.from ? ` · ${fdate(d.from)} – ${fdate(d.to)}` : ` · as on ${fdate(d.to || d.as_of)}`}</span>`) + periodBar(d, keep) + html;
+  const keep = Object.fromEntries(['kind', 'type'].filter((k) => q.get(k)).map((k) => [k, q.get(k)]));
+  const sd = (x) => `<span>${fdate(x)}</span>`, span = d.from ? `${sd(d.from)} – ${sd(d.to)}` : (hi ? `${sd(d.to || d.as_of)} तक` : `as on ${fdate(d.to || d.as_of)}`);
+  el.innerHTML = head(titles[name], `<details class="more-menu"><summary class="btn" aria-label="More" title="Download, print">&#8943;</summary><div class="menu">
+      <button type="button" class="btn" id="csv">Download (CSV)</button><button type="button" class="btn" data-act="print">Print / PDF</button></div></details>`)
+    + `<p class="rsub muted"><span data-keep>${esc(ME.org.name)}</span> · ${span}</p>` + periodChips(d, `reports/${name}`, keep) + html;
   $('#per').onsubmit = (e) => { e.preventDefault(); go(`reports/${name}?${new URLSearchParams(new FormData(e.target))}`); };
+  $('#perdates').onclick = (e) => { const f = $('#per'), open = f.hidden; f.hidden = !open; e.currentTarget.setAttribute('aria-expanded', open); if (open) f.querySelector('input').focus(); };
   $('#csv').onclick = () => download(`${name}.csv`, csv.map((r) => r.map(csvCell).join(',')).join('\n'));
 });
 
@@ -6785,55 +6824,66 @@ route(/^reminders$/, async (el) => {
   const due = v.queue.filter((r) => r.status === 'due'), rest = v.queue.filter((r) => r.status !== 'due');
   const khRows = kh.rows.filter((r) => r.balance > 0), money = ME.can.finance;
   const who = (r) => `<a href="#/party/${r.party_id}">${esc(r.name)}</a>${r.vip ? ' <span class="badge">VIP</span>' : ''}<div class="muted">${esc(r.phone || 'no mobile')}</div>`;
-  const toneBadge = (r) => r.tone === 'final' ? '<span class="badge b-unpaid">final reminder</span>' : r.tone === 'late30' ? '<span class="badge b-partial">30+ days</span>' : '';
-  const cfCell = (r) => {
+  // the last balance statement, as one short line under the customer's name
+  const cfLine = (r) => {
     const f = conf.get(r.party_id);
-    if (!f) return '<span class="muted">never sent</span>';
+    if (!f) return '<small>never sent</small>';
     const when = fdate(f.status === 'sent' ? f.created_at.slice(0, 10) : (f.answered_at || '').slice(0, 10));
-    return f.status === 'agreed' ? `<span class="badge b-paid">✓ confirmed ${inr(f.balance)}</span><div class="muted">${when}</div>`
-      : f.status === 'disputed' ? `<span class="badge b-unpaid">disputed</span><div class="neg">“${esc(f.note)}”${f.disputed_bill ? ` (${esc(f.disputed_bill)})` : ''}</div><div class="muted">${when}</div>`
-      : `<span class="muted">sent ${when}, no answer yet</span>`;
+    return f.status === 'agreed' ? `<span class="lflags"><span class="pill">confirmed ${inrp(f.balance)}</span><small>${when}</small></span>`
+      : f.status === 'disputed' ? `<span class="lflags"><span class="pill out">disputed</span><small>${when}</small></span><small class="late">“${esc(f.note)}”${f.disputed_bill ? ` (${esc(f.disputed_bill)})` : ''}</small>`
+      : `<small>sent ${when}, no answer yet</small>`;
   };
-  el.innerHTML = head('Collections <span class="muted h-sub">(collections)</span>', `${s ? '<button class="btn" id="week">Share week report</button>' : ''}<a class="btn" href="#/vaade">Vaade (promises)</a>`)
-    + `${ME.org.upi_id ? '' : '<div class="panel warnbox">Add your <b>UPI ID</b> in <a href="#/settings">Business &amp; Users</a> so customers get a Pay by UPI button and QR in every message.</div>'}
-    ${s ? `<div class="kpis">
-      <div class="kpi"><div class="l">Received, last 7 days</div><div class="v pos">${inr(s.received)}</div><div class="s">from ${s.payers} customer${s.payers === 1 ? '' : 's'}${s.top_payer ? ` · top: ${esc(s.top_payer.name)}` : ''}</div></div>
-      <div class="kpi"><div class="l">Promised this week</div><div class="v">${inr(s.promised)}</div><div class="s">${s.promised_n} promise${s.promised_n === 1 ? '' : 's'}</div></div>
-      <div class="kpi"><div class="l">45+ days late</div><div class="v ${s.late45 > 0 ? 'neg' : ''}">${inr(s.late45)}</div><div class="s">${s.late45_n} customer${s.late45_n === 1 ? '' : 's'} · total due ${inr(s.outstanding)}</div></div>
-      <div class="kpi"><div class="l">Days to get paid</div><div class="v">${s.avg_days === null ? '–' : s.avg_days}</div><div class="s">${s.avg_days_before !== null && s.avg_days !== null ? `was ${s.avg_days_before} in the 90 days before` : 'bills cleared in the last 90 days'}</div></div>
+  const hi = LANG === 'hi', nCust = (n) => (hi ? `${n} ग्राहक` : `${n} customer${n === 1 ? '' : 's'}`);
+  el.innerHTML = head('Collections', `${s ? `<details class="more-menu"><summary class="btn" aria-label="More" title="Week report">&#8943;</summary><div class="menu"><button type="button" class="btn" id="week">Share week report</button></div></details>` : ''}<a class="btn" href="#/vaade">${icon('calendar')}<span>Promises</span></a>`)
+    + `${ME.org.upi_id ? '' : `<p class="lnote">${iconi('wallet')}<span>Add your <b>UPI ID</b> in <a href="#/settings">Business &amp; Users</a> so customers get a Pay by UPI button and QR in every message.</span></p>`}
+    ${s ? `<div class="sumstrip">
+      <div class="get"><span>Received, last 7 days</span><b>${inr0(s.received)}</b><small>${hi ? `${s.payers} ग्राहकों से` : `from ${nCust(s.payers)}`}</small></div>
+      <a href="#/vaade"><span>Promised this week</span><b>${inr0(s.promised)}</b><small>${hi ? `${s.promised_n} वादे` : `${s.promised_n} promise${s.promised_n === 1 ? '' : 's'}`}</small></a>
+      <div class="${s.late45 > 0 ? 'late' : ''}"><span>45+ days late</span><b>${inr0(s.late45)}</b><small>${nCust(s.late45_n)}</small></div>
+      <div><span>Days to get paid</span><b>${s.avg_days === null ? '–' : s.avg_days}</b><small>${s.avg_days_before !== null && s.avg_days !== null ? (hi ? `पहले ${s.avg_days_before} दिन थे` : `was ${s.avg_days_before} before`) : (hi ? 'पिछले 90 दिन' : 'last 90 days')}</small></div>
     </div>` : ''}
-    <div class="panel flush"><div class="row" style="padding:14px 16px 0"><h3>Send today</h3><span class="badge">${due.length}</span></div>
-      <p class="muted" style="padding:0 16px">Reminders go on a schedule: 3 days before the due date, on it, then 7, 15, 30 and 45 days late. A customer's own promise date pauses them; VIP customers only get gentle ones.${v.msme ? '' : ' Add your Udyam number in Settings to mention MSMED interest in 30+ day reminders.'}</p>
-      ${table([{ h: 'Customer', f: who }, { h: 'Late', f: (r) => `${lateText(r)} ${toneBadge(r)}`, cls: 'hide-sm' }, { h: 'Due', num: 1, f: (r) => `<b>${inr(r.due)}</b><div class="muted">${r.bills} bill${r.bills === 1 ? '' : 's'}</div>` },
-        { h: '', f: (r) => `<button class="btn sm got" data-rem="${r.party_id}">Send reminder</button>${r.days_late >= 30 && money ? ` <a class="btn sm" href="#/recovery/${r.party_id}">Recovery file</a>` : ''}` }],
-      due, { empty: 'Nothing to send today.' })}
-      ${rest.length ? `<details class="vq-later"><summary>Scheduled and paused (${rest.length})</summary>${table([{ h: 'Customer', f: who },
+    <div class="sechead"><h3>Send today</h3><span class="badge">${due.length}</span><span class="spacer"></span><span class="muted small">${s ? (hi ? `कुल बकाया ${inr0(s.outstanding)}` : `${inr0(s.outstanding)} due in all`) : ''}</span></div>
+    <div id="duecards" class="secbox"></div>
+    <p class="muted small vq-note">Reminders go on a schedule: 3 days before the due date, on it, then 7, 15, 30 and 45 days late. A customer's own promise date pauses them; VIP customers only get gentle ones.${v.msme ? '' : ' Add your Udyam number in Settings to mention MSMED interest in 30+ day reminders.'}</p>
+    ${rest.length ? `<details class="vq-later panel flush"><summary>Scheduled and paused (${rest.length})</summary>${table([{ h: 'Customer', f: who },
         { h: 'Status', f: (r) => r.status === 'promised' ? `<span class="badge b-paid">promised ${inr(r.promise.amount)} by ${fdate(r.promise.on)}</span>`
           : r.status === 'sent' ? `sent ${fdate(r.last_sent.at.slice(0, 10))} (${esc(STEP_NAME[r.last_sent.step] || '')})${r.next_on ? `<div class="muted">next on ${fdate(r.next_on)}</div>` : ''}`
           : `<span class="muted">first reminder on ${fdate(r.next_on)}</span>` },
-        { h: 'Due', num: 1, f: (r) => inr(r.due) }, { h: '', f: (r) => `<button class="btn sm" data-rem="${r.party_id}">Send now</button>` }], rest)}</details>` : ''}</div>
-    <div class="panel flush"><div class="row" style="padding:14px 16px 0"><h3>Balance confirmation</h3></div>
-      <p class="muted" style="padding:0 16px">Once a month, send each customer their balance. They tap <b>Correct</b> or <b>Something is wrong</b> on their phone. A wrong bill comes up now, not months later, and every answer is kept with its date as proof.</p>
-      ${table([{ h: 'Customer', f: who }, { h: 'Due now', num: 1, cls: 'hide-sm', f: (r) => inr(r.due) }, { h: 'Last statement', f: (r) => cfCell(r) },
-        { h: '', f: (r) => `<button class="btn sm" data-cf="${r.party_id}">Send statement</button>` }], v.queue, { empty: 'No customer owes you on bills.' })}</div>
+        { h: 'Due', num: 1, f: (r) => inrp(r.due) }, { h: '', f: (r) => `<button class="btn sm" data-rem="${r.party_id}">Send now</button>` }], rest)}</details>` : ''}
+    <div class="sechead"><h3>Khata dues</h3><span class="badge">${khRows.length}</span></div>
+    <div id="khcards" class="secbox"></div>
+    <div class="sechead"><h3>Balance confirmation</h3></div>
+    <p class="muted small vq-note">Once a month, send each customer their balance. They tap <b>Correct</b> or <b>Something is wrong</b> on their phone. A wrong bill comes up now, not months later, and every answer is kept with its date as proof.</p>
+    <div id="cfcards" class="secbox"></div>
     ${s && s.staff.length ? `<div class="panel flush"><div class="row" style="padding:14px 16px 0"><h3>Who collected what</h3></div>
       <p class="muted" style="padding:0 16px">Every receipt can go to the customer on WhatsApp with the collector's name, so cash taken by staff cannot quietly go missing.</p>
-      ${table([{ h: 'Collected by', k: 'name' }, { h: 'Last 7 days', num: 1, f: (r) => `${inr(r.week)}<div class="muted">${r.n_week} receipt${r.n_week === 1 ? '' : 's'}</div>` },
-        { h: 'Cash, 7 days', num: 1, cls: 'hide-sm', f: (r) => inr(r.cash_week) }, { h: 'This month', num: 1, f: (r) => inr(r.month) }], s.staff)}</div>` : ''}
-    <div class="panel flush"><div class="row" style="padding:14px 16px 0"><h3>Khata dues</h3><span class="badge">${khRows.length}</span></div>${table([
-      { h: 'Contact', f: (r) => `<a href="#/khata/${r.id}">${esc(r.name)}</a><div class="muted">${esc(r.phone || 'no mobile')}</div>` }, { h: 'Baaki', num: 1, f: (r) => `<b>${inr(r.balance)}</b>` },
-      { h: '', f: (r) => `<button class="btn sm got" data-kh="${r.id}">Send reminder</button>` }], khRows, { empty: 'No khata dues.' })}</div>`;
+      ${table([{ h: 'Collected by', k: 'name' }, { h: 'Last 7 days', num: 1, f: (r) => `${inrp(r.week)}<div class="muted">${hi ? `${r.n_week} रसीद` : `${r.n_week} receipt${r.n_week === 1 ? '' : 's'}`}</div>` },
+        { h: 'Cash, 7 days', num: 1, cls: 'hide-sm', f: (r) => inrp(r.cash_week) }, { h: 'This month', num: 1, f: (r) => inrp(r.month) }], s.staff)}</div>` : ''}`;
+  const remBtn = (attr, id) => `<button type="button" class="btn sm got" ${attr}="${id}" aria-label="Remind" title="Send a reminder">${iconi('send')}<span>Remind</span></button>`;
+  cardList($('#duecards'), due, (r) => `${avatar(r.name)}<div class="lm"><b>${esc(r.name)}${r.vip ? ' <span class="pill svc">VIP</span>' : ''}</b>
+      <small class="${r.days_late > 0 ? 'late' : ''}"><span>${esc(lateText(r))}</span>${r.phone ? '' : ' · <span>no mobile</span>'}${r.days_late >= 30 && money ? ` · <a href="#/recovery/${r.party_id}">Recovery file</a>` : ''}</small>
+      ${r.tone === 'final' ? '<span class="lflags"><span class="pill out">final reminder</span></span>' : r.tone === 'late30' ? '<span class="lflags"><span class="pill low">30+ days</span></span>' : ''}</div>
+    <div class="la"><b class="${r.days_late > 0 ? 'late' : ''}">${inrp(r.due)}</b><small>${hi ? `${r.bills} बिल` : `${r.bills} bill${r.bills === 1 ? '' : 's'}`}</small></div><div class="lx">${remBtn('data-rem', r.party_id)}</div>`,
+  (r) => go(`party/${r.party_id}`), { empty: `<div class="panel">${emptyCta('Nothing to send today.', '', 'people')}</div>` });
+  cardList($('#cfcards'), v.queue, (r) => `${avatar(r.name)}<div class="lm"><b>${esc(r.name)}</b>${cfLine(r)}</div>
+    <div class="la"><b>${inrp(r.due)}</b><small>due now</small></div><div class="lx"><button type="button" class="btn sm" data-cf="${r.party_id}" aria-label="Send statement" title="Send balance statement">${iconi('doc')}<span>Statement</span></button></div>`,
+  (r) => go(`party/${r.party_id}`), { empty: '<div class="panel muted">No customer owes you on bills.</div>' });
+  cardList($('#khcards'), khRows, (r) => `${avatar(r.name)}<div class="lm"><b>${esc(r.name)}</b><small>${esc(r.phone || 'no mobile')}</small></div>
+    <div class="la"><b class="get">${inrp(r.balance)}</b><small>you'll get</small></div><div class="lx">${remBtn('data-kh', r.id)}</div>`,
+  (r) => go(`khata/${r.id}`), { empty: '<div class="panel muted">No khata dues.</div>' });
   const row = (id) => v.queue.find((r) => r.party_id === +id);
-  $$('[data-rem]', el).forEach((b) => b.onclick = () => { const r = row(b.dataset.rem); sendDialog({ title: `Reminder to ${r.name}`, lang: r.lang,
+  const onRem = (b) => { const r = row(b.dataset.rem); sendDialog({ title: `Reminder to ${r.name}`, lang: r.lang,
     intro: `<p class="muted">${esc(lateText(r))}${r.vip ? ' · VIP: gentle wording' : ''}. The message gets firmer as bills get older.</p>`,
     load: (l) => GET(`/api/parties/${r.party_id}/reminder?lang=${l}`),
-    sent: (via, m, l) => POST(`/api/vasooli/${r.party_id}/sent`, { step: r.step ?? -3, via, lang: l }).then(() => toast('Reminder saved')), closed: () => render() }); });
-  $$('[data-cf]', el).forEach((b) => b.onclick = () => { const r = row(b.dataset.cf); sendDialog({ title: `Balance statement to ${r.name}`, lang: r.lang,
+    sent: (via, m, l) => POST(`/api/vasooli/${r.party_id}/sent`, { step: r.step ?? -3, via, lang: l }).then(() => toast('Reminder saved')), closed: () => render() }); };
+  const onCf = (b) => { const r = row(b.dataset.cf); sendDialog({ title: `Balance statement to ${r.name}`, lang: r.lang,
     intro: '<p class="muted">They get a private link with every open bill and two buttons: Correct, or Something is wrong.</p>',
     load: (l) => POST(`/api/parties/${r.party_id}/confirm?lang=${l}`, {}),
-    sent: (via, m) => POST(`/api/vasooli/confirm/${m.id}/sent`, { via }), closed: () => render() }); });
-  $$('[data-kh]', el).forEach((b) => b.onclick = () => { const r = khRows.find((x) => x.id === +b.dataset.kh);
-    sendDialog({ title: `Reminder to ${r.name}`, lang: r.lang, load: (l) => GET(`/api/khata/${r.id}/reminder?lang=${l}`) }); });
+    sent: (via, m) => POST(`/api/vasooli/confirm/${m.id}/sent`, { via }), closed: () => render() }); };
+  const onKh = (b) => { const r = khRows.find((x) => x.id === +b.dataset.kh);
+    sendDialog({ title: `Reminder to ${r.name}`, lang: r.lang, load: (l) => GET(`/api/khata/${r.id}/reminder?lang=${l}`) }); };
+  el.onclick = (e) => { const b = e.target.closest('[data-rem],[data-cf],[data-kh]'); if (!b) return;
+    if (b.dataset.rem) onRem(b); else if (b.dataset.cf) onCf(b); else onKh(b); };
   if ($('#week')) $('#week').onclick = () => sendDialog({ title: 'Your week in collections', lang: ME.org.msg_lang,
     intro: '<p class="muted">Send it to yourself or a partner. It opens WhatsApp with your own number when it is saved in Settings.</p>',
     load: (l) => GET(`/api/vasooli/report?lang=${l}`) });
