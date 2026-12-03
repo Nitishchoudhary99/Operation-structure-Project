@@ -191,6 +191,9 @@ await api('POST', '/api/journals', { narration: 'Capital introduced', lines: [{ 
   check('receipts: search by party', sq.rows.length >= 1 && sq.rows.every((r) => /Mehta/.test(r.party)), sq.rows.length);
   check('receipts: a % in the search is a plain character', (await api('GET', '/api/payments?kind=receipt&q=%25')).rows.length === 0);
   check('receipts: other money accounts filtered out', (await api('GET', `/api/payments?kind=receipt&account_id=${accts.cash.id}`)).rows.every((r) => r.account_id === accts.cash.id));
+  const byAcct = await api('GET', `/api/payments?kind=receipt&account_id=${accts.upi.id}`), live2 = byAcct.rows.filter((r) => !r.void && r.date >= byAcct.summary.month_from);
+  check('receipts: the totals follow the money account chosen', byAcct.summary.month_n === live2.length && eq(byAcct.summary.month, live2.reduce((t, r) => t + r.amount, 0))
+    && byAcct.summary.month_n < S.month_n + 1 && byAcct.summary.day === S.day, JSON.stringify(byAcct.summary));
   const eb = await api('GET', '/api/reports/daybook?ref_type=EXP');
   check('day book: only expenses when asked', eb.entries.length >= 1 && eb.entries.every((e) => e.ref_type === 'EXP') && eb.entries.some((e) => /October rent/.test(e.narration)), eb.entries.length);
   check('day book: an odd entry type is refused', (await api('GET', '/api/reports/daybook?ref_type=exp%27', null, true)).status === 400);
@@ -1407,6 +1410,21 @@ const setPlan = (orgName, plan, months = 12) => adm('GET', '/api/admin/orgs').th
   const ge = (p) => rq('GET', p, undefined, { cookie: E, ip: O.ip });
   const pe = (await ge('/api/reports/pending')).data, de = (await ge('/api/reports/dashboard')).data, ae = (await ge('/api/accounts')).data.rows;
   check('a role that views everything still sees everything', pe.to_receive.length > 0 && de.purchases_fy !== undefined && ae.some((a) => !a.is_cash && a.dr !== undefined) && (await ge('/api/settings/series')).status === 200);
+}
+
+/* --- Expenses is a Finance screen: a role that may see and record money, but not reports, can open it --- */
+{
+  const O = await tenant('MoneyDesk', '203.0.113.31');
+  const ac = Object.fromEntries((await O.get('/api/accounts')).data.rows.map((a) => [a.sys || a.code, a]));
+  await O.post('/api/expenses', { account_id: ac['6000'].id, paid_from: ac.cash.id, amount: 700, notes: 'Shop rent part' });
+  const role = (await O.post('/api/roles', { name: 'Money desk', perms: { view: ['finance'], edit: ['finance'] } })).data;
+  await O.post('/api/users', { email: 'md' + O.email, name: 'MD', role: `c:${role.id}`, password: 'Staff-pass-1' });
+  const M = (await rq('POST', '/api/auth/login', { email: 'md' + O.email, password: 'Staff-pass-1' }, { ip: O.ip })).cookie;
+  const gm = (p) => rq('GET', p, undefined, { cookie: M, ip: O.ip });
+  const ex = await gm('/api/expenses');
+  check('expenses list opens with Finance rights alone', ex.status === 200 && ex.data.entries.length === 1 && ex.data.entries.every((e) => e.ref_type === 'EXP'), `${ex.status} ${JSON.stringify(ex.data).slice(0, 120)}`);
+  check('...while the day book stays a report', (await gm('/api/reports/daybook')).status === 403);
+  check('...and the expenses list has no other entry types even when asked', (await gm('/api/expenses?ref_type=INV')).data.entries.every((e) => e.ref_type === 'EXP'));
 }
 
 /* --- finding 24: who can publish customer links, and turning them off --- */
