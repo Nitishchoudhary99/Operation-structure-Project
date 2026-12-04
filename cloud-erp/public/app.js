@@ -6589,19 +6589,19 @@ const SHOP_T = {
     hint: 'Rate GST sahit. Final bill dukaan dega.', empty: 'Koi saaman nahi mila.', from: 'se shuru', choose: (d) => `${d} chunein`, pick: 'Pehle sab chunein',
     done: (n) => `Order ${n} mil gaya!`, doneSub: 'Dukaan aapko jaldi call ya WhatsApp karegi.', wa: 'WhatsApp par bhi bhejein', share: 'Share', copied: 'Link copy ho gaya',
     msg: (shop, n) => `Namaste ${shop}, maine order ${n} bheja hai:`, nameL: 'Naam', phoneL: 'Mobile', addrL: 'Pata', noteL: 'Note', remove: 'Hatayein', qty: 'Kitne',
-    dims: { Colour: 'Rang', Size: 'Size', Option: 'Option' }, opts: (n) => `${n} option` },
+    dims: { Colour: 'Rang', Size: 'Size', Weight: 'Wazan', Quantity: 'Matra', Option: 'Option' }, opts: (n) => `${n} option` },
   en: { search: 'Search…', all: 'All', add: 'Add to cart', out: 'Out of stock', items: (n) => `${n} item${n === 1 ? '' : 's'}`, cart: 'View cart', order: 'Place order', name: 'Your name',
     phone: 'Mobile number', addr: 'Address (for delivery)', note: 'Anything else? (optional)', send: 'Send order', back: 'Back', total: 'Total', none: 'This rate list is not available now.',
     hint: 'Prices include GST. The shop gives the final bill.', empty: 'Nothing found.', from: 'onwards', choose: (d) => `Choose ${d.toLowerCase()}`, pick: 'Choose all options first',
     done: (n) => `Order ${n} received!`, doneSub: 'The shop will call or WhatsApp you soon.', wa: 'Also send on WhatsApp', share: 'Share', copied: 'Link copied',
     msg: (shop, n) => `Hello ${shop}, I have placed order ${n}:`, nameL: 'Name', phoneL: 'Mobile', addrL: 'Address', noteL: 'Note', remove: 'Remove', qty: 'Qty',
-    dims: { Colour: 'Colour', Size: 'Size', Option: 'Option' }, opts: (n) => `${n} option${n === 1 ? '' : 's'}` },
+    dims: { Colour: 'Colour', Size: 'Size', Weight: 'Weight', Quantity: 'Quantity', Option: 'Option' }, opts: (n) => `${n} option${n === 1 ? '' : 's'}` },
   hi: { search: 'खोजें…', all: 'सब', add: 'कार्ट में डालें', out: 'स्टॉक खत्म', items: (n) => `${n} सामान`, cart: 'कार्ट देखें', order: 'ऑर्डर करें', name: 'आपका नाम',
     phone: 'मोबाइल नंबर', addr: 'पता (डिलीवरी के लिए)', note: 'कुछ और? (ज़रूरी नहीं)', send: 'ऑर्डर भेजें', back: 'वापस', total: 'कुल', none: 'यह रेट लिस्ट अभी बंद है।',
     hint: 'रेट GST सहित। आखिरी बिल दुकान देगी।', empty: 'कुछ नहीं मिला।', from: 'से शुरू', choose: (d) => `${d} चुनें`, pick: 'पहले सब चुनें',
     done: (n) => `ऑर्डर ${n} मिल गया!`, doneSub: 'दुकान आपको जल्दी कॉल या WhatsApp करेगी।', wa: 'WhatsApp पर भी भेजें', share: 'शेयर', copied: 'लिंक कॉपी हो गया',
     msg: (shop, n) => `नमस्ते ${shop}, मैंने ऑर्डर ${n} भेजा है:`, nameL: 'नाम', phoneL: 'मोबाइल', addrL: 'पता', noteL: 'नोट', remove: 'हटाएं', qty: 'कितने',
-    dims: { Colour: 'रंग', Size: 'साइज़', Option: 'विकल्प' }, opts: (n) => `${n} विकल्प` },
+    dims: { Colour: 'रंग', Size: 'साइज़', Weight: 'वज़न', Quantity: 'मात्रा', Option: 'विकल्प' }, opts: (n) => `${n} विकल्प` },
 };
 // ₹799, not ₹799.00; paise only when there are some
 const rs = (v) => '₹' + (Math.round(v * 100) % 100 ? (+v).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : Math.round(v).toLocaleString('en-IN'));

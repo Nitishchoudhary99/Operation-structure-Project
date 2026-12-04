@@ -3221,6 +3221,16 @@ if (process.env.ERP_AI_MOCK) {
   const pub = (await G('GET', `/api/public/shop/${tok}`)).data, kurti = pub.products.find((p) => p.name === 'Kurti 101');
   check('a design with colours and sizes is one product, not six lines', pub.products.length === 2 && kurti.variants.length === 6
     && JSON.stringify(kurti.dims) === '[{"name":"Colour","values":["Blue","Red"]},{"name":"Size","values":["S","M","XL"]}]', JSON.stringify(pub.products.map((p) => [p.name, p.dims])));
+  { const { productsOf } = await import('../src/shop.js');
+    const dims = (names) => JSON.stringify(productsOf(names.map((name, id) => ({ id, name })))[0].dims);
+    check('weights, litres and packs are named so and come smallest first, never as a colour',
+      dims(['Kaju - 1 kg', 'Kaju - 250 g', 'Kaju - 500 g']) === '[{"name":"Weight","values":["250 g","500 g","1 kg"]}]'
+      && dims(['Atta - 5 किलो', 'Atta - 500 ग्राम', 'Atta - 1.5 kg']) === '[{"name":"Weight","values":["500 ग्राम","1.5 kg","5 किलो"]}]'
+      && dims(['Oil - 1 L', 'Oil - 5 Ltr', 'Oil - 500 ml']) === '[{"name":"Quantity","values":["500 ml","1 L","5 Ltr"]}]'
+      && dims(['Soap - Pack of 6', 'Soap - Pack of 3']) === '[{"name":"Quantity","values":["Pack of 3","Pack of 6"]}]'
+      && dims(['Rice - 25 kg - Basmati', 'Rice - 5 kg - Sona']) === '[{"name":"Weight","values":["5 kg","25 kg"]},{"name":"Option","values":["Basmati","Sona"]}]'
+      && dims(['Tee - Red', 'Tee - Blue']) === '[{"name":"Colour","values":["Red","Blue"]}]' && dims(['Jeans - 32', 'Jeans - 28']) === '[{"name":"Size","values":["28","32"]}]',
+      dims(['Kaju - 1 kg', 'Kaju - 250 g', 'Kaju - 500 g'])); }
   const blueXL = kurti.variants.find((v) => v.opts.join() === 'Blue,XL'), redM = kurti.variants.find((v) => v.opts.join() === 'Red,M'), dup = pub.products.find((p) => p.name === 'Dupatta').variants[0];
   check('each colour and size knows its own stock and price', blueXL.in_stock === false && redM.in_stock === true && redM.price === 799, JSON.stringify(kurti.variants));
   // photos
