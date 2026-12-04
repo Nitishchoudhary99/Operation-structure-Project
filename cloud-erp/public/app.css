@@ -1945,4 +1945,7 @@ details.vq-later.panel { margin-bottom: 14px; }
 @media print {
   .page, body:not(.no-bnav) .page { padding: 0 !important; margin: 0 !important; max-width: none !important; }
   .ship-sheet { margin: 0 !important; } .ship-sheet .ship { max-width: none; break-inside: avoid; }
+  /* the strips above the page (demo shop, trial or plan ending, business closing) are the app's, not the paper's:
+     printed, they pushed a label onto a second label and sat on top of a bill */
+  .demobar, .closing { display: none !important; }
 }
