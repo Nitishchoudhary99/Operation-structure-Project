@@ -5372,13 +5372,22 @@ route(/^settings\/print$/, async (el) => {
       </div>
       <h2>Shipping label (courier parcel)</h2>
       <div class="form">
-        <label class="f">Label size<select name="ship_size">${[['4x6', '4 × 6 inch (courier thermal)'], ['100x50', '100 × 50 mm (small sticker)'], ['a4-4', 'A4 sheet, 4 labels']].map(([k, t]) => `<option value="${k}" ${(P.ship_size || '4x6') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label class="f">Label size<select name="ship_size">${[['4x6', '4 × 6 inch (courier thermal)'], ['100x50', '100 × 50 mm (small sticker)'], ['a4-4', 'A4 sheet, 4 labels'], ['custom', 'My own size (width × height in mm)']].map(([k, t]) => `<option value="${k}" ${(P.ship_size || '4x6') === k ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+        <label class="f" data-own>Width (mm)<input name="ship_w" type="number" min="25" max="210" step="0.1" inputmode="decimal" value="${esc(String(P.ship_w || 80))}"></label>
+        <label class="f" data-own>Height (mm)<input name="ship_h" type="number" min="20" max="300" step="0.1" inputmode="decimal" value="${esc(String(P.ship_h || 100))}"></label>
+        <div class="f wide" data-own><span class="muted small">Measure one label without the gap. Common sizes:</span>
+          <div class="chips">${[[80, 100], [80, 120], [76, 127], [100, 100], [100, 150], [50, 25]].map(([w, h]) => `<button type="button" class="chip" data-wh="${w}x${h}">${w} × ${h} mm</button>`).join('')}</div></div>
         <label class="f">Note on label<input name="ship_note" value="${v('ship_note')}" maxlength="80" placeholder="e.g. Handle with care"></label>
         <label class="f wide">From (return address)<textarea name="ship_from" rows="2" maxlength="200" placeholder="Leave empty to use the business name and address">${v('ship_from')}</textarea></label>
         <label class="f check"><input type="checkbox" name="ship_phone" ${P.ship_phone !== false ? 'checked' : ''}> Show customer phone</label>
         <label class="f check"><input type="checkbox" name="ship_cod" ${P.ship_cod !== false ? 'checked' : ''}> Show COD amount when unpaid</label>
         <label class="f check"><input type="checkbox" name="ship_items" ${P.ship_items ? 'checked' : ''}> List the items on the label</label>
         <label class="f check wide"><input type="checkbox" name="ship_plain" ${P.ship_plain ? 'checked' : ''}> <span><b>Address only</b>: customer name, phone and address and your name, phone and address. No order number, pieces, amount (COD / prepaid) or items.</span></label>
+        <div class="f wide fs-rows"><b>Text size on the label</b>
+          ${SHIP_FS.map(([k, t]) => `<div class="fs-row"><span>${t}</span><span class="fs-step"><button type="button" class="btn sm" data-fs="${k}" data-d="-10" aria-label="Smaller text">A−</button><output data-fso="${k}">${+P[k] || 100}%</output><button type="button" class="btn sm" data-fs="${k}" data-d="10" aria-label="Bigger text">A+</button></span><input type="hidden" name="${k}" value="${+P[k] || 100}"></div>`).join('')}
+          <div><button type="button" class="btn sm" id="fsreset">Normal text size</button></div></div>
+        <div class="f wide"><b>Label preview</b><div class="muted small">A sample customer, at the label's real size.</div>
+          <div class="ship-pv"><div class="doc-paper ship-sheet" id="shippv"></div></div><p class="ship-over" id="shipover" hidden></p></div>
       </div>
       <div class="row sticky-act"><span class="spacer"></span><button class="btn primary" ${canEdit ? '' : 'disabled'}>Save</button></div>
     </form>
@@ -5389,9 +5398,29 @@ route(/^settings\/print$/, async (el) => {
     const f = form.elements;
     return { ...P, layout: $('#lay .on').dataset.l, font: f.font.value, color: f.color.value, title: f.title.value, signatory: f.signatory.value, show_upi: f.show_upi.checked,
       bank_name: f.bank_name.value, bank_account: f.bank_account.value, bank_ifsc: f.bank_ifsc.value.toUpperCase(), bank_branch: f.bank_branch.value, terms: f.terms.value, footer: f.footer.value,
-      ship_size: f.ship_size.value, ship_note: f.ship_note.value, ship_from: f.ship_from.value, ship_phone: f.ship_phone.checked, ship_cod: f.ship_cod.checked, ship_items: f.ship_items.checked, ship_plain: f.ship_plain.checked };
+      ship_size: f.ship_size.value, ship_note: f.ship_note.value, ship_from: f.ship_from.value, ship_phone: f.ship_phone.checked, ship_cod: f.ship_cod.checked, ship_items: f.ship_items.checked, ship_plain: f.ship_plain.checked,
+      ship_w: f.ship_w.value, ship_h: f.ship_h.value, ...Object.fromEntries(SHIP_FS.map(([k]) => [k, +f[k].value || 100])) };
   };
-  const preview = () => { P = read(); $('#pv').innerHTML = docPaper(sample()); fitPapers($('#pv')); };
+  // the label with a sample customer: a long address, so a size that is too small shows at once
+  const shipSample = () => ({ type: 'DN', number: 'DN-00042', date: ME.today, total: 1299, balance: 1299, pay_mode: 'cod',
+    lines: [{ item_id: 1, item: 'Cotton Kurti (M)', qty: 2 }, { item_id: 2, item: 'Dupatta', qty: 1 }],
+    party: { name: 'Priya Sharma', address: 'Flat 302, Shanti Apartments, Near City Mall, Malviya Nagar', city: 'Jaipur', state: 'Rajasthan', pincode: '302017', phone: '9876543210' } });
+  const shipPreview = () => {
+    // hidden and off unless the own size is chosen: a half-typed width left behind must not stop Save
+    $$('[data-own]', form).forEach((x) => { x.hidden = P.ship_size !== 'custom'; $$('input', x).forEach((i) => { i.disabled = x.hidden; }); });
+    SHIP_FS.forEach(([k]) => { const v = +P[k] || 100; $(`[data-fso="${k}"]`, form).textContent = v + '%';
+      $(`[data-fs="${k}"][data-d="-10"]`, form).disabled = !canEdit || v <= 50; $(`[data-fs="${k}"][data-d="10"]`, form).disabled = !canEdit || v >= 250; });
+    $('#shippv').innerHTML = shipLabel(shipSample(), ME.org, P);
+    const over = shipOverflow($('#shippv .ship'), P), w = $('#shipover');
+    w.hidden = !over; if (over) w.textContent = shipOverText(P, over);
+  };
+  const preview = () => { P = read(); $('#pv').innerHTML = docPaper(sample()); fitPapers($('#pv')); shipPreview(); };
+  $$('[data-fs]', form).forEach((b) => b.onclick = () => {
+    const inp = form.elements[b.dataset.fs];
+    inp.value = Math.min(250, Math.max(50, (+inp.value || 100) + +b.dataset.d)); preview();
+  });
+  $('#fsreset').onclick = () => { SHIP_FS.forEach(([k]) => { form.elements[k].value = 100; }); preview(); };
+  $$('[data-wh]', form).forEach((b) => b.onclick = () => { const [w, h] = b.dataset.wh.split('x'); form.elements.ship_w.value = w; form.elements.ship_h.value = h; preview(); });
   const box = (kind, title, url) => `<div class="imgbox"><b>${title}</b><div class="pv">${url ? `<img src="${esc(url)}" alt="">` : `<span class="muted">No ${title.toLowerCase()}</span>`}</div>
       <label class="btn sm">${url ? 'Change' : 'Upload'}<input type="file" accept="image/*" data-file="${kind}" hidden></label>${url ? `<button type="button" class="btn sm" data-rm="${kind}">Remove</button>` : ''}</div>`;
   const took = (r, msg) => { urls = { logo_url: r.logo_url, sign_url: r.sign_url }; ME.org.print = { ...ME.org.print, logo: r.print.logo, signature: r.print.signature };
@@ -7170,33 +7199,81 @@ async function labelCanvas(live, widthPx) {
   try { return await window.htmlToImage.toCanvas(node, { pixelRatio: widthPx / node.offsetWidth, backgroundColor: '#ffffff', skipFonts: true }); }
   finally { box.remove(); }
 }
-/* Shipping label for a courier parcel: the customer's name, address and phone, the sender, the order number and COD.
-   Size and what it shows are set by the owner in Settings → Branding & print. */
-route(/^shiplabel\/(\d+)$/, async (el, m, q) => {
-  const d = await GET('/api/docs/' + m[1]);
-  const o = d.org || ME.org, P = o.print || {}, p = d.party || {}, size = P.ship_size || '4x6';
+/* ---- the shipping label's size and text sizes (Settings → Branding & print) ----
+   A preset size, or the owner's own width × height in mm (an 80 mm / 3 inch thermal printer takes 80 × 100 or 80 × 120 mm
+   labels); the customer's name, address, phone and the rest each at 50-250 % of the normal text size. */
+const SHIP_MM = { '4x6': [101.6, 152.4], '100x50': [100, 50] };
+const SHIP_FS = [['ship_fs_name', 'Customer name'], ['ship_fs_addr', 'Address'], ['ship_fs_phone', 'Phone number'], ['ship_fs_other', 'Other text (order number, COD, from, note)']];
+const mmClamp = (v, lo, hi, def) => { const n = +v; return Number.isFinite(n) && n > 0 ? Math.min(hi, Math.max(lo, n)) : def; };
+// [width, height] in mm; an A4 sheet of 4 labels has no label size of its own (null)
+const shipMM = (P) => { const s = P.ship_size || '4x6'; return s === 'custom' ? [mmClamp(P.ship_w, 25, 210, 80), mmClamp(P.ship_h, 20, 300, 100)] : SHIP_MM[s] || null; };
+const mmText = (n) => String(Math.round(n * 10) / 10);
+const shipSizeName = (P) => { const s = P.ship_size || '4x6', mm = shipMM(P); return s === 'custom' ? `${mmText(mm[0])} × ${mmText(mm[1])} mm` : { '4x6': '4 × 6 inch', '100x50': '100 × 50 mm', 'a4-4': 'A4 quarter' }[s] || '4 × 6 inch'; };
+/* one label: the customer's name, address and phone, the sender, the order number and COD.
+   k scales every text on it (the A− / A+ on the label page, for this one label). */
+function shipLabel(d, o, P, k = 1) {
+  const p = d.party || {}, size = P.ship_size || '4x6', mm = shipMM(P);
   const to = [p.ship_address || p.address, [p.city, p.state, p.pincode].filter(Boolean).join(', ')].filter(Boolean).join('\n');
   const from = P.ship_from || [o.name, o.address, o.phone].filter(Boolean).join('\n');
   const mode = payModeOf(d), due = d.type === 'INV' ? d.balance : d.total;
   const pay = mode === 'prepaid' || due <= 0.5 ? '<div class="ship-cod prepaid">PREPAID</div>' : P.ship_cod !== false ? `<div class="ship-cod">COD ${inr(due)}</div>` : '';
   const pcs = d.lines.filter((l) => l.item_id && !l.is_service).reduce((s, l) => s + (+l.qty || 0), 0);
+  const fs = (key) => +(mmClamp(P[key], 50, 250, 100) / 100 * k).toFixed(3);
+  // an own size that is small gets the small sticker's tighter spacing
+  const small = size === 'custom' && (mm[0] < 60 || mm[1] < 75);
+  const style = `--fs-name:${fs('ship_fs_name')};--fs-addr:${fs('ship_fs_addr')};--fs-ph:${fs('ship_fs_phone')};--fs-other:${fs('ship_fs_other')}${size === 'custom' ? `;width:${mm[0]}mm;min-height:${mm[1]}mm` : ''}`;
+  const cls = `ship ship-${size}${small ? ' ship-sm' : ''}${P.ship_plain ? ' ship-plain' : ''}`;
   const toBox = `<div class="ship-to"><div class="muted small">SHIP TO</div><b class="ship-name">${esc(p.name || '')}</b><div class="ship-addr">${esc(to).replace(/\n/g, '<br>')}</div>
       ${P.ship_plain || P.ship_phone !== false ? (p.phone ? `<div class="ship-ph">${iconi('phone')}${esc(p.phone)}</div>` : '') : ''}</div>`;
+  const fromBox = `<div class="ship-from"><div class="muted small">FROM</div>${esc(from).replace(/\n/g, '<br>')}</div>`;
   // address only (Settings → Branding & print): nothing about what is inside or what it costs
-  const one = P.ship_plain ? `<div class="ship ship-${size} ship-plain">${toBox}
-    <div class="ship-from"><div class="muted small">FROM</div>${esc(from).replace(/\n/g, '<br>')}</div></div>` : `<div class="ship ship-${size}">
+  return P.ship_plain ? `<div class="${cls}" style="${style}">${toBox}${fromBox}</div>` : `<div class="${cls}" style="${style}">
     ${toBox}
     <div class="ship-mid"><div><b>${esc(d.number)}</b><div class="muted small">${fdate(d.date)} · ${qtyf(pcs)} pcs${d.awb ? ` · ${esc(d.courier)} ${esc(d.awb)}` : ''}</div></div>${pay}</div>
     ${P.ship_items ? `<div class="ship-items">${d.lines.filter((l) => l.item_id).map((l) => `${esc(l.item)} × ${qtyf(l.qty)}`).join('<br>')}</div>` : ''}
     ${P.ship_note ? `<div class="ship-note">${esc(P.ship_note)}</div>` : ''}
-    <div class="ship-from"><div class="muted small">FROM</div>${esc(from).replace(/\n/g, '<br>')}</div></div>`;
+    ${fromBox}</div>`;
+}
+/* does the label's text run past its height (onto a second label)? Measured on a copy at the label's own width,
+   as it prints: on a phone the label on screen is narrower, so taller than it prints */
+function shipOverflow(live, P) {
+  const mm = shipMM(P);
+  if (!live || !mm) return 0;
+  const box = document.createElement('div'), node = live.cloneNode(true);
+  box.style.cssText = 'position:fixed;left:-10000px;top:0;visibility:hidden'; node.style.maxWidth = 'none';
+  box.appendChild(node); document.body.appendChild(box);
+  try { const over = node.offsetHeight - mm[1] * 96 / 25.4; return over > 2 ? Math.ceil(over * 25.4 / 96) : 0; }   // mm too tall
+  finally { box.remove(); }
+}
+const shipOverText = (P, over) => `The text is ${over} mm taller than the ${shipSizeName(P)} label, so it would run onto a second label. Make the text smaller (A−) or the label taller.`;
+
+/* Shipping label for a courier parcel. Size and what it shows are set by the owner in Settings → Branding & print. */
+route(/^shiplabel\/(\d+)$/, async (el, m, q) => {
+  const d = await GET('/api/docs/' + m[1]);
+  const o = d.org || ME.org, P = o.print || {}, p = d.party || {}, size = P.ship_size || '4x6', mm = shipMM(P);
+  const to = [p.ship_address || p.address, [p.city, p.state, p.pincode].filter(Boolean).join(', ')].filter(Boolean).join('\n');
+  // the text size of this one label (A− / A+): a long address made to fit without changing every label
+  let k = 1;
   const desk = onMenu('dispatch') && seen('dispatch');
   let srf = {}; try { srf = JSON.parse(d.ship_ref || '{}') || {}; } catch (e) { srf = {}; }
   el.innerHTML = head(`Shipping label · ${esc(d.number)}`, `<a class="btn" href="#/${desk && q.get('packed') ? 'dispatch?tab=packed' : 'doc/' + d.id}">Back</a>${ME.can.settings ? '<a class="btn" href="#/settings/print">Label settings</a>' : ''}${srf.label_url ? `<a class="btn" target="_blank" rel="noopener" href="${esc(srf.label_url)}">Courier's label (PDF)</a>` : ''}<button class="btn primary" data-act="print">Print</button>`) +
     `${q.get('packed') ? `<div class="panel okbox no-print"><b>Packed ✓ ${esc(d.number)} saved, stock reduced.</b> Print this label and stick it on the parcel.
       <div class="row" style="margin-top:8px">${desk ? '<a class="btn sm primary" href="#/dispatch?tab=packed">Next: hand to courier</a><a class="btn sm" href="#/dispatch">Pack the next order</a>' : ''}<a class="btn sm" href="#/doc/${d.id}">Open delivery note</a></div></div>` : ''}
     ${to ? '' : `<div class="panel no-print"><p class="neg">This customer has no address yet. ${p.id ? `<a href="#/party/${p.id}">Add it on the customer’s page</a>` : 'Add it on the customer’s page'} so it prints here.</p></div>`}
-    <div class="doc-paper ship-sheet">${one}</div>${size === '4x6' ? '<style>@media print{@page{size:4in 6in;margin:0}}</style>' : size === '100x50' ? '<style>@media print{@page{size:100mm 50mm;margin:0}}</style>' : ''}`;
+    <div class="lbl-tools no-print"><span class="muted small">Label size: ${esc(shipSizeName(P))}</span><span>Text size on this label</span>
+      <span class="fs-step"><button type="button" class="btn sm" id="lblsm" aria-label="Smaller text">A−</button><output id="lblk">100%</output><button type="button" class="btn sm" id="lblbig" aria-label="Bigger text">A+</button></span></div>
+    <p class="ship-over no-print" id="lblover" hidden></p>
+    <div class="doc-paper ship-sheet" id="lblsheet"></div>${mm ? `<style>@media print{@page{size:${mm[0]}mm ${mm[1]}mm;margin:0}}</style>` : ''}`;
+  const paint = () => {
+    $('#lblsheet', el).innerHTML = shipLabel(d, o, P, k);
+    $('#lblk', el).textContent = Math.round(k * 100) + '%';
+    $('#lblsm', el).disabled = k <= 0.5; $('#lblbig', el).disabled = k >= 2;
+    const over = shipOverflow($('.ship', el), P), w = $('#lblover', el);
+    w.hidden = !over; if (over) w.textContent = shipOverText(P, over);
+  };
+  $('#lblsm', el).onclick = () => { k = Math.max(0.5, Math.round((k - 0.1) * 10) / 10); paint(); };
+  $('#lblbig', el).onclick = () => { k = Math.min(2, Math.round((k + 0.1) * 10) / 10); paint(); };
+  paint();
   const head2 = $('.page-head', el);
   if (head2) head2.insertAdjacentHTML('beforeend', (size !== 'a4-4' ? '<button class="btn primary" id="lblprint">Print label</button>' : '') + '<button class="btn" id="lblpdf">Label PDF</button>');
   if ($('#lblprint')) $('#lblprint').onclick = async (e) => {
@@ -7206,12 +7283,12 @@ route(/^shiplabel\/(\d+)$/, async (el, m, q) => {
     try {
       await m.reconnect();
       if (!m.status().connected) { toast('Tap Connect so the printer can be reached again.', 'err'); return printerDialog(); }
-      const mm = { '4x6': [101.6, 152.4], '100x50': [100, 50] }[size] || [101.6, 152.4];
-      const dots = m.labelDots(mm[0]), canvas = await labelCanvas($('.ship', el), dots);
-      const H = m.status().lang === 'tspl' ? Math.min(canvas.height, Math.round(mm[1] * 8)) : canvas.height;
+      const lm = mm || SHIP_MM['4x6'];
+      const dots = m.labelDots(lm[0]), canvas = await labelCanvas($('.ship', el), dots);
+      const H = m.status().lang === 'tspl' ? Math.min(canvas.height, Math.round(lm[1] * 8)) : canvas.height;
       const img = canvas.getContext('2d').getImageData(0, 0, Math.min(canvas.width, dots), H);
       toast('Sending the label to the printer…');
-      if (await m.send(m.labelBytes(img, Math.round(mm[0]), Math.round(mm[1])))) toast('Label sent to the printer');
+      if (await m.send(m.labelBytes(img, Math.round(lm[0]), Math.round(lm[1])))) toast('Label sent to the printer');
       else { toast('The printer did not answer. Check it is on, then tap Connect.', 'err'); printerDialog(); }
     } catch (er) { toast('The label could not be printed: ' + er.message, 'err'); }
     finally { e.target.disabled = false; }
@@ -7219,7 +7296,7 @@ route(/^shiplabel\/(\d+)$/, async (el, m, q) => {
   $('#lblpdf').onclick = async (e) => {
     e.target.disabled = true;
     try {
-      const pt = { '4x6': [288, 432], '100x50': [283.46, 141.73] }[size] || [288, 432];
+      const pt = (mm || SHIP_MM['4x6']).map((x) => Math.round(x / 25.4 * 72 * 100) / 100);
       const canvas = await labelCanvas($('.ship', el), Math.round(pt[0] / 72 * 300));    // 300 dpi
       const blob = await new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', 0.92));
       const pdf = jpegPdf([{ bytes: new Uint8Array(await blob.arrayBuffer()), w: canvas.width, h: canvas.height }], { w: pt[0], h: pt[1], m: 0 });
@@ -7657,7 +7734,7 @@ route(/^settings\/workflow$/, async (el, m, q) => {
         <div><div class="muted small">Customer sees:</div><div class="wa-prev" id="pv2"></div></div></div>
       <p class="muted small">Words in {curly brackets} are filled in: {name} {order} {shop} {items} {amount} {pay} {address} {courier} {awb} {link}</p>
       <h3 class="rh">4. Labels</h3>
-      <p>Courier label: <b>${esc({ '4x6': '4 × 6 inch', '100x50': '100 × 50 mm', 'a4-4': 'A4 quarter' }[(ME.org.print || {}).ship_size] || '4 × 6 inch')}</b>${(ME.org.print || {}).ship_cod === false ? ', COD amount hidden' : ', COD amount shown'}. <a href="#/settings/print">Change</a></p>
+      <p>Courier label: <b>${esc(shipSizeName(ME.org.print || {}))}</b>${(ME.org.print || {}).ship_cod === false ? ', COD amount hidden' : ', COD amount shown'}. <a href="#/settings/print">Change</a></p>
       <p>Item labels with QR or barcode: open an item → <b>Labels</b>, or a purchase bill → More → <b>Print item labels</b>.</p>
       <div class="row sticky-act"><span class="spacer"></span><button class="btn primary" ${can2 ? '' : 'disabled'}>Save</button></div>
     </form>
@@ -8080,7 +8157,7 @@ async function printerDialog() {
         <label class="check" style="align-self:end"><input type="checkbox" id="pflip"${st.flip ? ' checked' : ''}> Turn the label upside down</label></div>
         <p class="muted small">Tap “Test print” once: the test label's arrow should point to the top and the border should sit inside one label. If it is upside down, tick the box above; if it runs across two labels, change the gap.</p>` : ''}
       <label class="f" style="margin-top:10px"${chosen === 'tspl' ? ' hidden' : ''}>Paper width<select id="pw"><option value="32"${st.width === 32 ? ' selected' : ''}>58 mm (32 letters)</option><option value="48"${st.width === 48 ? ' selected' : ''}>80 mm (48 letters)</option></select></label>
-      <p class="muted small">Text in Hindi prints as a picture, so it reads as typed. A label printer gets each shipping label at the size set in Branding &amp; print (4 &times; 6 inch or 100 &times; 50 mm). A Bluetooth printer is asked for again after the page reloads; a USB one is remembered.</p>
+      <p class="muted small">Text in Hindi prints as a picture, so it reads as typed. A label printer gets each shipping label at the size set in Branding &amp; print (4 &times; 6 inch, 100 &times; 50 mm, or your own size like 80 &times; 100 mm). A Bluetooth printer is asked for again after the page reloads; a USB one is remembered.</p>
       <p class="muted small">Bluetooth needs Chrome (Android, Windows or Mac) and a printer with Bluetooth Low Energy, which most new thermal printers have. If yours does not appear in the list, connect it by USB (OTG on a phone), or use Label PDF and share it to the printer's app.</p>
       <div class="row" style="margin-top:10px;gap:8px">${st.connected ? '<button class="btn" id="ptest">Test print</button>' : ''}${st.wanted ? '<button class="btn danger" id="pforget">Stop using it</button>' : ''}<span class="spacer"></span><button class="btn" id="pclose">Close</button></div></div></div>`;
     root.querySelectorAll('[data-pc]').forEach((b) => { b.onclick = async () => { b.disabled = true; try { await m.connect(b.dataset.pc, +$('#pw').value, chosen); toast('Printer connected'); } catch (e) { if (e.name !== 'NotFoundError') toast(e.message, 'err'); } draw(); }; });
@@ -8090,7 +8167,7 @@ async function printerDialog() {
     if ($('#pflip')) $('#pflip').onchange = () => m.setLabel({ gap: +$('#pgap').value, flip: $('#pflip').checked });
     if ($('#ptest')) $('#ptest').onclick = async (e) => {
       e.target.disabled = true;
-      const size = ((ME.org.print || {}).ship_size) || '4x6', mm = { '4x6': [101.6, 152.4], '100x50': [100, 50] }[size] || [101.6, 152.4];
+      const mm = shipMM(ME.org.print || {}) || SHIP_MM['4x6'];
       if (!(await m.test(ME.org.name, mm))) toast('The printer did not answer.', 'err'); else toast('Test sent to the printer');
       draw();
     };

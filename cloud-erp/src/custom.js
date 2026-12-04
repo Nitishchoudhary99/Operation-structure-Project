@@ -24,11 +24,24 @@ export function printOf(org) {
     // the shipping label settings (they were saved but not read back, so the label always fell back to the defaults)
     ship_size: SHIP_SIZES.includes(p.ship_size) ? p.ship_size : '4x6', ship_from: String(p.ship_from || ''), ship_cod: p.ship_cod !== false,
     ship_items: p.ship_items === true, ship_plain: p.ship_plain === true, ship_phone: p.ship_phone !== false, ship_note: String(p.ship_note || ''),
+    ...shipDims(p),
   };
 }
 
 /* validate a PUT body; the image hashes are kept from the current settings (they change only through file upload) */
-export const SHIP_SIZES = ['4x6', '100x50', 'a4-4'];
+export const SHIP_SIZES = ['4x6', '100x50', 'a4-4', 'custom'];
+/* The owner's own label size (ship_size 'custom'): width x height in mm, e.g. 80 x 100 on a 3 inch thermal printer.
+   Text sizes on the label, in % of the normal size: the customer's name, the address, the phone, and everything else. */
+export const SHIP_W = [25, 210], SHIP_H = [20, 300], SHIP_FS = [50, 250];
+export const SHIP_FS_KEYS = ['ship_fs_name', 'ship_fs_addr', 'ship_fs_phone', 'ship_fs_other'];
+const inRange = (v, [lo, hi]) => { const n = typeof v === 'string' && !v.trim() ? NaN : Number(v); return Number.isFinite(n) && n >= lo && n <= hi; };
+const mm1 = (v) => Math.round(Number(v) * 10) / 10;
+// read back: a value that is missing or out of range shows as the default (80 x 100 mm, 100 %)
+function shipDims(p) {
+  const out = { ship_w: inRange(p.ship_w, SHIP_W) ? mm1(p.ship_w) : 80, ship_h: inRange(p.ship_h, SHIP_H) ? mm1(p.ship_h) : 100 };
+  for (const k of SHIP_FS_KEYS) out[k] = inRange(p[k], SHIP_FS) ? Math.round(Number(p[k])) : 100;
+  return out;
+}
 export function cleanPrint(b, cur) {
   const layout = b.layout || 'classic';
   if (!LAYOUTS.includes(layout)) throw bad(`Layout must be one of: ${LAYOUTS.join(', ')}.`);
@@ -51,7 +64,23 @@ export function cleanPrint(b, cur) {
     // address only: the customer's name, phone and address and the sender; no order number, pieces, amount or items
     ship_plain: b.ship_plain === true || b.ship_plain === 'true' || b.ship_plain === 1,
     ship_phone: b.ship_phone !== false && b.ship_phone !== 'false' && b.ship_phone !== 0, ship_note: str(b.ship_note, 80),
+    ...cleanShip(b, cur),
   };
+}
+/* the own size is checked only when it is the one chosen (a wrong number is refused, not quietly changed to another
+   size, which would print every label wrong); text sizes outside 50-250 % are brought to the nearest end */
+function cleanShip(b, cur) {
+  const keep = shipDims(cur || {});
+  const out = { ship_w: inRange(b.ship_w, SHIP_W) ? mm1(b.ship_w) : keep.ship_w, ship_h: inRange(b.ship_h, SHIP_H) ? mm1(b.ship_h) : keep.ship_h };
+  if (b.ship_size === 'custom') {
+    if (!inRange(b.ship_w, SHIP_W)) throw bad(`Label width must be ${SHIP_W[0]} to ${SHIP_W[1]} mm.`);
+    if (!inRange(b.ship_h, SHIP_H)) throw bad(`Label height must be ${SHIP_H[0]} to ${SHIP_H[1]} mm.`);
+  }
+  for (const k of SHIP_FS_KEYS) {
+    const n = Number(b[k]);
+    out[k] = b[k] === undefined || b[k] === null || b[k] === '' || !Number.isFinite(n) ? keep[k] : Math.round(Math.min(SHIP_FS[1], Math.max(SHIP_FS[0], n)));
+  }
+  return out;
 }
 
 /* data:image/png;base64,... -> { mime, b64, size } with the size limit */

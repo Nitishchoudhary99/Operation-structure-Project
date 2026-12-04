@@ -25,6 +25,7 @@ check('ESC/POS picture: GS v 0, 2 bytes wide, 2 rows, black dot = 1 bit', e[2] =
 const k = txt(kotBytes({ number: 12, table: 'T4', at: '2026-12-02T19:30:00', kind: 'new', lines: [{ qty: 2, name: 'Masala Dosa' }] }, 'Cafe'));
 check('a KOT still prints as text through the shared slip builder', k.includes('KOT 12') && k.includes('2 x Masala Dosa'), k);
 check('TSPL label: DIRECTION 0 by default; 1 when turned; a continuous roll has GAP 0', ts.includes('DIRECTION 0') && String.fromCharCode(...tsplImage(img, 100, 50, 0, true).slice(0, 60)).includes('GAP 0 mm,0 mm\r\nDIRECTION 1\r\n'), ts.slice(0, 90));
+check('TSPL label at an own size (80 x 120 mm on a 3 inch printer)', String.fromCharCode(...tsplImage(img, 80, 120).slice(0, 40)).startsWith('SIZE 80 mm,120 mm\r\n'));
 // padding: a 12-dot row is 2 bytes; dots 12-15 do not exist and must stay white (1) in TSPL
 check('TSPL padding bits stay white', (t[at + 1] & 0x0f) === 0x0f);
 
