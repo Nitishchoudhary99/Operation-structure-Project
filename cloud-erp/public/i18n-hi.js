@@ -2,14 +2,29 @@
    screen is drawn; names, numbers, amounts and whatever people type stay exactly as they are. Words a shopkeeper already
    says in English (GST, HSN, UPI, POS, GSTIN, Excel, WhatsApp) stay in English. Add a line to translate one more label. */
 export const HI = {
+  // shipping label: own size in mm and text sizes 2026-12
+  'Shipping label (courier parcel)': 'शिपिंग लेबल (कूरियर पार्सल)', 'Label size': 'लेबल का साइज़', '4 × 6 inch (courier thermal)': '4 × 6 इंच (कूरियर थर्मल)',
+  '100 × 50 mm (small sticker)': '100 × 50 mm (छोटा स्टिकर)', 'A4 sheet, 4 labels': 'A4 शीट, 4 लेबल', 'My own size (width × height in mm)': 'अपना साइज़ (चौड़ाई × ऊँचाई, mm में)',
+  'Width (mm)': 'चौड़ाई (mm)', 'Height (mm)': 'ऊँचाई (mm)', 'Measure one label without the gap. Common sizes:': 'एक लेबल को गैप छोड़कर नापें। आम साइज़:',
+  'Note on label': 'लेबल पर नोट', 'From (return address)': 'भेजने वाला (वापसी का पता)', 'Show customer phone': 'ग्राहक का फ़ोन दिखाएँ',
+  'Show COD amount when unpaid': 'पैसे बाक़ी हों तो COD रकम दिखाएँ', 'List the items on the label': 'लेबल पर सामान की सूची दिखाएँ', 'Address only': 'सिर्फ़ पता',
+  ': customer name, phone and address and your name, phone and address. No order number, pieces, amount (COD / prepaid) or items.':
+    ': ग्राहक का नाम, फ़ोन और पता, और आपका नाम, फ़ोन और पता। ऑर्डर नंबर, पीस, रकम (COD / प्रीपेड) या सामान नहीं।',
+  'Text size on the label': 'लेबल पर अक्षरों का साइज़', 'Customer name': 'ग्राहक का नाम', 'Phone number': 'फ़ोन नंबर',
+  'Other text (order number, COD, from, note)': 'बाक़ी लिखावट (ऑर्डर नंबर, COD, भेजने वाला, नोट)', 'Normal text size': 'अक्षर सामान्य साइज़ में',
+  'Label preview': 'लेबल की झलक', 'A sample customer, at the label\'s real size.': 'एक नमूना ग्राहक, लेबल के असली साइज़ में।',
+  'Text size on this label': 'इस लेबल पर अक्षरों का साइज़', 'Smaller text': 'अक्षर छोटे करें', 'Bigger text': 'अक्षर बड़े करें',
+  'Courier\'s label (PDF)': 'कूरियर का लेबल (PDF)', 'Courier label:': 'कूरियर लेबल:', ', COD amount shown.': ', COD रकम दिखती है।', ', COD amount hidden.': ', COD रकम छिपी है।',
+  'Clean (sans)': 'साफ़ (sans)', 'Classic (serif)': 'क्लासिक (serif)', 'Leave empty for the normal title.': 'सामान्य शीर्षक के लिए ख़ाली छोड़ें।',
+  'Label width must be 25 to 210 mm.': 'लेबल की चौड़ाई 25 से 210 mm होनी चाहिए।', 'Label height must be 20 to 300 mm.': 'लेबल की ऊँचाई 20 से 300 mm होनी चाहिए।',
   // thermal printer: receipts and shipping labels 2026-12
   'Watch how to set it up (1 minute video)': 'सेट करने का तरीका देखें (1 मिनट का वीडियो)',
   'Tap “Test print” once: the test label\'s arrow should point to the top and the border should sit inside one label. If it is upside down, tick the box above; if it runs across two labels, change the gap.':
     '“टेस्ट प्रिंट” एक बार दबाएँ: टेस्ट लेबल का तीर ऊपर की ओर हो और बॉर्डर एक ही लेबल के अंदर रहे। अगर लेबल उल्टा छपे, तो ऊपर वाला बॉक्स टिक करें; अगर दो लेबलों पर फैल जाए, तो गैप बदलें।',
   'Receipts, KOTs and shipping labels go straight to a Bluetooth or USB thermal printer, at their real size, with no other app and no print dialog. Until one is connected, or if it stops answering, they print through the browser as before.':
     'रसीदें, KOT और शिपिंग लेबल सीधे Bluetooth या USB थर्मल प्रिंटर पर छपते हैं, अपने असली साइज़ में, बिना किसी दूसरे ऐप या प्रिंट डायलॉग के। जब तक प्रिंटर जुड़ा न हो, या वह जवाब न दे, तब तक ये पहले की तरह ब्राउज़र से छपते हैं।',
-  'Text in Hindi prints as a picture, so it reads as typed. A label printer gets each shipping label at the size set in Branding & print (4 \u00d7 6 inch or 100 \u00d7 50 mm). A Bluetooth printer is asked for again after the page reloads; a USB one is remembered.':
-    'हिंदी में लिखा हिस्सा तस्वीर की तरह छपता है, ताकि वैसा ही पढ़ा जाए जैसा लिखा है। लेबल प्रिंटर पर हर शिपिंग लेबल Branding & print में चुने साइज़ (4 \u00d7 6 इंच या 100 \u00d7 50 mm) में छपता है। पेज दोबारा खुलने पर Bluetooth प्रिंटर फिर से चुनना होता है; USB प्रिंटर याद रहता है।',
+  'Text in Hindi prints as a picture, so it reads as typed. A label printer gets each shipping label at the size set in Branding & print (4 \u00d7 6 inch, 100 \u00d7 50 mm, or your own size like 80 \u00d7 100 mm). A Bluetooth printer is asked for again after the page reloads; a USB one is remembered.':
+    'हिंदी में लिखा हिस्सा तस्वीर की तरह छपता है, ताकि वैसा ही पढ़ा जाए जैसा लिखा है। लेबल प्रिंटर पर हर शिपिंग लेबल Branding & print में चुने साइज़ (4 \u00d7 6 इंच, 100 \u00d7 50 mm, या आपका अपना साइज़ जैसे 80 \u00d7 100 mm) में छपता है। पेज दोबारा खुलने पर Bluetooth प्रिंटर फिर से चुनना होता है; USB प्रिंटर याद रहता है।',
   'Bluetooth needs Chrome (Android, Windows or Mac) and a printer with Bluetooth Low Energy, which most new thermal printers have. If yours does not appear in the list, connect it by USB (OTG on a phone), or use Label PDF and share it to the printer\'s app.':
     'Bluetooth के लिए Chrome (Android, Windows या Mac) और Bluetooth Low Energy वाला प्रिंटर चाहिए, जो ज़्यादातर नए थर्मल प्रिंटर में होता है। अगर आपका प्रिंटर सूची में न दिखे, तो उसे USB से जोड़ें (फ़ोन पर OTG से), या Label PDF बनाकर प्रिंटर के ऐप में शेयर करें।',
   'Thermal printer…': 'थर्मल प्रिंटर…', 'Thermal printer': 'थर्मल प्रिंटर', 'Print label': 'लेबल प्रिंट करें', 'Printer type': 'प्रिंटर का प्रकार',
@@ -930,6 +945,9 @@ export const HI = {
 // lines with numbers in the promises and cash screens
 const MONTHS = { Jan: 'जनवरी', Feb: 'फ़रवरी', Mar: 'मार्च', Apr: 'अप्रैल', May: 'मई', Jun: 'जून', Jul: 'जुलाई', Aug: 'अगस्त', Sep: 'सितंबर', Oct: 'अक्टूबर', Nov: 'नवंबर', Dec: 'दिसंबर' };
 export const HI_RX = [
+  // shipping label (Settings → Branding & print, and the label page)
+  [/^The text is (\d+) mm taller than the (.+) label, so it would run onto a second label\. Make the text smaller \(A−\) or the label taller\.$/, 'लिखावट $2 वाले लेबल से $1 mm लंबी है, इसलिए दूसरे लेबल पर चली जाएगी। अक्षर छोटे करें (A−) या लेबल की ऊँचाई बढ़ाएँ।'],
+  [/^Label size: (.+)$/, 'लेबल का साइज़: $1'],
   // Dukaan Doctor (src/doctor.js)
   [/^(₹[\d,]+) stuck with (\d+) customers? for over 60 days$/, '$2 ग्राहकों के पास $1, 60 दिन से ज़्यादा समय से अटका है'],
   [/^(\d+) unpaid bills?\. The longer it waits, the harder it comes back\.$/, '$1 बिल बाक़ी। जितनी देर होगी, पैसा वापस आना उतना मुश्किल।'],

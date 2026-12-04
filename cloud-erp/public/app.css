@@ -1111,10 +1111,13 @@ input.need { border-color: var(--danger); box-shadow: 0 0 0 2px color-mix(in srg
 .pk-log{margin-top:8px;font-weight:600;line-height:1.5}
 .ship{border:2px solid #000;color:#000;background:#fff;padding:12px;display:flex;flex-direction:column;gap:10px;font-size:14px;box-sizing:border-box;max-width:100%}
 .ship-4x6{width:4in;min-height:6in}.ship-100x50{width:100mm;min-height:50mm;font-size:11px;padding:6px;gap:4px}.ship-a4-4{width:100mm;min-height:140mm}
-.ship-name{font-size:1.4em;display:block}.ship-addr{font-size:1.1em;line-height:1.35}.ship-ph{font-weight:700}
-.ship-mid{display:flex;justify-content:space-between;align-items:center;border-top:1px dashed #000;border-bottom:1px dashed #000;padding:6px 0}
+/* text sizes the owner sets (Settings → Branding & print), as multipliers: --fs-name, --fs-addr, --fs-ph, --fs-other */
+.ship-to,.ship-from,.ship-items,.ship-note{overflow-wrap:anywhere}.ship-cod{max-width:100%;box-sizing:border-box}.ship .small{font-size:.85em}.ship-sm{font-size:11px;padding:6px;gap:4px}
+.ship-name{font-size:calc(1.4em*var(--fs-name,1));display:block;line-height:1.2}.ship-addr{font-size:calc(1.1em*var(--fs-addr,1));line-height:1.35}
+.ship-ph{font-weight:700;font-size:calc(1em*var(--fs-ph,1))}
+.ship-mid{display:flex;justify-content:space-between;align-items:center;gap:6px;border-top:1px dashed #000;border-bottom:1px dashed #000;padding:6px 0;flex-wrap:wrap;font-size:calc(1em*var(--fs-other,1))}
 .ship-cod{font-size:1.3em;font-weight:800;border:2px solid #000;padding:2px 8px}.ship-cod.prepaid{font-size:1em}
-.ship-items,.ship-note{font-size:.9em}.ship-from{margin-top:auto;font-size:.85em}
+.ship-items,.ship-note{font-size:calc(.9em*var(--fs-other,1))}.ship-from{margin-top:auto;font-size:calc(.85em*var(--fs-other,1))}
 @media print{.ship-sheet{border:0!important;box-shadow:none!important;padding:0!important}}
 /* QR item labels: code beside the text */
 .label.lq { display: flex; gap: 6px; align-items: center; text-align: left; }
@@ -1169,8 +1172,15 @@ a.jcard { color: inherit; text-decoration: none; }
 .rates { display: grid; gap: 4px; margin-bottom: 8px; }
 .rate-row { padding: 6px 8px; border: 1px solid var(--line, #e5e7eb); border-radius: 8px; }
 /* address-only shipping label: the two addresses large, nothing else */
-.ship-plain{justify-content:space-between}.ship-plain .ship-name{font-size:1.7em}.ship-plain .ship-addr{font-size:1.3em}.ship-plain .ship-ph{font-size:1.25em}
-.ship-plain .ship-from{border-top:2px dashed #000;padding-top:8px;font-size:1em}
+.ship-plain{justify-content:space-between}.ship-plain .ship-name{font-size:calc(1.7em*var(--fs-name,1))}.ship-plain .ship-addr{font-size:calc(1.3em*var(--fs-addr,1))}.ship-plain .ship-ph{font-size:calc(1.25em*var(--fs-ph,1))}
+.ship-plain .ship-from{border-top:2px dashed #000;padding-top:8px;font-size:calc(1em*var(--fs-other,1))}
+/* label settings: own size, text size steps, the live label */
+.fs-rows{display:grid;gap:6px}.fs-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}
+.fs-step{display:inline-flex;align-items:center;gap:6px}.fs-step output{min-width:52px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}
+.fs-step .btn{min-width:44px;min-height:40px;font-weight:800}
+.ship-pv{margin-top:12px;overflow-x:auto}.ship-pv .doc-paper{display:inline-block;padding:8px;background:var(--panel)}
+.ship-over{margin:8px 0 0;padding:8px 10px;border:1px solid #f59e0b;border-radius:8px;background:color-mix(in srgb,#f59e0b 12%,transparent)}
+.lbl-tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 /* scanning: camera with an aiming square, the scan bar on documents, the line just scanned, where a picked piece goes */
 .cam-modal{max-width:480px}.cam-box{position:relative;border-radius:10px;overflow:hidden;background:#000}
 .cam-box video{width:100%;display:block;max-height:60vh;object-fit:cover}
@@ -1929,3 +1939,10 @@ details.vq-later.panel { margin-bottom: 14px; }
 .lc .lx .btn.wa .ico { color: var(--ok); }
 .pfold .fold-top .spacer { display: none; }
 .pfold.shut > .fold-top { margin: 0 !important; padding-bottom: 0 !important; }
+/* On paper the page has no padding of its own. A label (80-102 mm) or a roll receipt is narrower than a phone, so the
+   phone layout's padding (16 px, and 60-96 px at the bottom for the tab bar) used to apply in print too: the label
+   moved in from the edge and ran onto a second label. */
+@media print {
+  .page, body:not(.no-bnav) .page { padding: 0 !important; margin: 0 !important; max-width: none !important; }
+  .ship-sheet { margin: 0 !important; } .ship-sheet .ship { max-width: none; break-inside: avoid; }
+}

@@ -395,6 +395,20 @@ check('store role cannot record receipts', denied.status === 403);
   const back = (await api('GET', '/api/settings/print')).print;
   check('and read back after saving (the label used to fall back to the defaults)', back.ship_size === '100x50' && back.ship_cod === false && back.ship_items === true && back.ship_from === 'Shillong office', JSON.stringify(back));
   check('a wrong label size falls back to 4x6', (await api('PUT', '/api/settings/print', { ...sp.print, ship_size: 'huge' })).print.ship_size === '4x6');
+  // the owner's own label size (80 mm / 3 inch thermal printer) and bigger or smaller text on the label
+  check('a new business has 80 x 100 mm ready for its own size, and every text at 100 %', back.ship_w === 80 && back.ship_h === 100 && back.ship_fs_name === 100 && back.ship_fs_other === 100, JSON.stringify(back));
+  const own = await api('PUT', '/api/settings/print', { ...sp.print, ship_size: 'custom', ship_w: '80', ship_h: 120, ship_fs_name: 160, ship_fs_addr: '130', ship_fs_phone: 140, ship_fs_other: 80 });
+  const ownBack = (await api('GET', '/api/settings/print')).print;
+  check('own label size 80 x 120 mm and the text sizes are saved and read back', own.print.ship_size === 'custom' && ownBack.ship_size === 'custom' && ownBack.ship_w === 80 && ownBack.ship_h === 120
+    && ownBack.ship_fs_name === 160 && ownBack.ship_fs_addr === 130 && ownBack.ship_fs_phone === 140 && ownBack.ship_fs_other === 80, JSON.stringify(ownBack));
+  check('the label page gets them with the order (doc.org.print)', (await api('GET', `/api/docs/${so3.id}`)).org.print.ship_h === 120);
+  const tooWide = await api('PUT', '/api/settings/print', { ...ownBack, ship_w: 500 }, true), noHeight = await api('PUT', '/api/settings/print', { ...ownBack, ship_h: '' }, true);
+  check('an own size that is too big or empty is refused, not printed wrong', tooWide.status === 400 && /width/.test(tooWide.error) && noHeight.status === 400 && /height/.test(noHeight.error), JSON.stringify([tooWide, noHeight]));
+  check('and the saved size stays as it was', (await api('GET', '/api/settings/print')).print.ship_h === 120);
+  const silly = (await api('PUT', '/api/settings/print', { ...ownBack, ship_fs_name: 9999, ship_fs_addr: -5, ship_fs_phone: 'big' })).print;
+  check('text sizes stay between 50 and 250 % (a word keeps the saved size)', silly.ship_fs_name === 250 && silly.ship_fs_addr === 50 && silly.ship_fs_phone === 140, JSON.stringify(silly));
+  const preset = (await api('PUT', '/api/settings/print', { ...silly, ship_size: '4x6', ship_w: 'x' })).print;
+  check('going back to 4 x 6 keeps the own size for next time', preset.ship_size === '4x6' && preset.ship_w === 80 && preset.ship_h === 120, JSON.stringify(preset));
 
   /* --- the customer's whole flow: an Instagram clothing seller, office in Shillong, stock and packing staff in Imphal --- */
   const stock = async (id) => (await api('GET', '/api/items')).rows.find((i) => i.id === id).qty_on_hand;
