@@ -3221,6 +3221,16 @@ if (process.env.ERP_AI_MOCK) {
   const pub = (await G('GET', `/api/public/shop/${tok}`)).data, kurti = pub.products.find((p) => p.name === 'Kurti 101');
   check('a design with colours and sizes is one product, not six lines', pub.products.length === 2 && kurti.variants.length === 6
     && JSON.stringify(kurti.dims) === '[{"name":"Colour","values":["Blue","Red"]},{"name":"Size","values":["S","M","XL"]}]', JSON.stringify(pub.products.map((p) => [p.name, p.dims])));
+  { const { productsOf } = await import('../src/shop.js');
+    const dims = (names) => JSON.stringify(productsOf(names.map((name, id) => ({ id, name })))[0].dims);
+    check('weights, litres and packs are named so and come smallest first, never as a colour',
+      dims(['Kaju - 1 kg', 'Kaju - 250 g', 'Kaju - 500 g']) === '[{"name":"Weight","values":["250 g","500 g","1 kg"]}]'
+      && dims(['Atta - 5 किलो', 'Atta - 500 ग्राम', 'Atta - 1.5 kg']) === '[{"name":"Weight","values":["500 ग्राम","1.5 kg","5 किलो"]}]'
+      && dims(['Oil - 1 L', 'Oil - 5 Ltr', 'Oil - 500 ml']) === '[{"name":"Quantity","values":["500 ml","1 L","5 Ltr"]}]'
+      && dims(['Soap - Pack of 6', 'Soap - Pack of 3']) === '[{"name":"Quantity","values":["Pack of 3","Pack of 6"]}]'
+      && dims(['Rice - 25 kg - Basmati', 'Rice - 5 kg - Sona']) === '[{"name":"Weight","values":["5 kg","25 kg"]},{"name":"Option","values":["Basmati","Sona"]}]'
+      && dims(['Tee - Red', 'Tee - Blue']) === '[{"name":"Colour","values":["Red","Blue"]}]' && dims(['Jeans - 32', 'Jeans - 28']) === '[{"name":"Size","values":["28","32"]}]',
+      dims(['Kaju - 1 kg', 'Kaju - 250 g', 'Kaju - 500 g'])); }
   const blueXL = kurti.variants.find((v) => v.opts.join() === 'Blue,XL'), redM = kurti.variants.find((v) => v.opts.join() === 'Red,M'), dup = pub.products.find((p) => p.name === 'Dupatta').variants[0];
   check('each colour and size knows its own stock and price', blueXL.in_stock === false && redM.in_stock === true && redM.price === 799, JSON.stringify(kurti.variants));
   // photos
@@ -3253,6 +3263,11 @@ if (process.env.ERP_AI_MOCK) {
   const so = await K('GET', `/api/docs/${acc.doc_id}`);
   check('one tap makes it a Sales Order for the customer (added by phone), at the order\'s prices', so.type === 'SO' && so.party.name === 'Meena' && so.total === 1847 && /Online order W-/.test(so.notes) && /Laitumkhrah/.test(so.notes), JSON.stringify([acc, so.type, so.total, so.notes]));
   check('accepting twice makes one Sales Order', (await KE('POST', `/api/shop/orders/${o.data.id}/accept`, {})).status === 400 && (await K('GET', '/api/docs?type=SO')).rows.length === 1);
+  { const itm = (await K('POST', '/api/items', { name: 'Kurti MRP 649', unit: 'Pcs', sale_price: '649', price_incl: true, gst_rate: '5', opening_qty: '5' })).id;
+    const party = (await K('POST', '/api/parties', { name: 'Round Off Buyer', kind: 'customer', phone: '9876500999', state: 'Meghalaya' })).id;
+    const tot = async (type) => { const d = await K('POST', '/api/docs', { type, party_id: party, lines: [{ item_id: itm, qty: 1 }] }); return [d.total, d.round_off]; };
+    const [so, qt, inv] = [await tot('SO'), await tot('QUOTE'), await tot('INV')];
+    check('an MRP of ₹649 is ₹649 on the quotation and sales order too, as on the invoice (not ₹649.01)', so[0] === 649 && qt[0] === 649 && inv[0] === 649 && so[1] === -0.01, JSON.stringify([so, qt, inv])); }
   const o2 = await G('POST', `/api/public/shop/${tok}/order`, { name: 'Meena', phone: '9812345678', lines: [{ item_id: dup.id, qty: 3 }] });
   const acc2 = await K('POST', `/api/shop/orders/${o2.data.id}/accept`, {});
   check('the same customer ordering again is found by phone, not added twice', (await K('GET', '/api/parties')).rows.filter((p) => p.phone && p.phone.includes('9812345678')).length === 1 && acc2.party === 'Meena', JSON.stringify(acc2));

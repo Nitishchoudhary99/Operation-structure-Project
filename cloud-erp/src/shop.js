@@ -21,6 +21,17 @@ export const shopOf = (o) => { let s = {}; try { s = JSON.parse(o.shop || '{}') 
 const SIZE = /^(xxs|xs|s|m|l|xl|xxl|xxxl|[2-6]xl|free( ?size)?|\d{1,2}(\s?(cm|in|inch|yrs?|y|m|months?))?|\d{1,2}\s?-\s?\d{1,2}\s?(yrs?|y)|\d{2,3}|small|medium|large|(extra )?large)$/i;
 const LETTER = ['xxs', 'xs', 's', 'small', 'm', 'medium', 'l', 'large', 'xl', 'extra large', 'xxl', '2xl', 'xxxl', '3xl', '4xl', '5xl', '6xl'];
 const sizeRank = (v) => { const t = v.toLowerCase().trim(), i = LETTER.indexOf(t); if (i >= 0) return i; const n = parseFloat(t); return Number.isFinite(n) ? 100 + n : 1000; };
+/* an amount in a choice: a weight (250 g, 1 kg, 500 ग्राम) or a volume or pack (500 ml, 1 L, Pack of 6, 12 pcs), with how
+   much it is in grams, ml or pieces, so 250 g, 500 g, 1 kg come in that order and are never called a colour */
+const W_UNIT = { mg: 0.001, g: 1, gm: 1, gms: 1, gr: 1, gram: 1, grams: 1, kg: 1000, kgs: 1000, kilo: 1000, kilos: 1000, kilogram: 1000, kilograms: 1000, 'ग्राम': 1, 'ग्रा': 1, 'किलो': 1000 };
+const Q_UNIT = { ml: 1, 'मिली': 1, l: 1000, lt: 1000, ltr: 1000, ltrs: 1000, litre: 1000, litres: 1000, liter: 1000, liters: 1000, 'लीटर': 1000,
+  pc: 1, pcs: 1, piece: 1, pieces: 1, nos: 1, pkt: 1, pkts: 1, pack: 1, packs: 1, packet: 1, packets: 1, 'पीस': 1 };
+const unitRx = (u) => new RegExp(`(?:^|[\\s(])(\\d+(?:\\.\\d+)?)\\s?(${Object.keys(u).sort((x, y) => y.length - x.length).join('|')})\\.?(?=$|[\\s),.;/])`, 'i');
+const AMOUNTS = [['Weight', unitRx(W_UNIT), W_UNIT], ['Quantity', unitRx(Q_UNIT), Q_UNIT]];
+const amountOf = (v, [name, rx, unit]) => {
+  const m = rx.exec(v); if (m) return +m[1] * unit[m[2].toLowerCase()];
+  const p = name === 'Quantity' && /(?:^|\s)pack of\s?(\d+)/i.exec(v); return p ? +p[1] : null;
+};
 /* key: the part before the first " - " when at least two items share it, else the whole name */
 export function productsOf(items) {
   const base = (n) => { const i = n.indexOf(' - '); return i > 0 ? n.slice(0, i).trim() : ''; };
@@ -33,10 +44,17 @@ export function productsOf(items) {
     out.get(key).variants.push({ ...i, opts: grouped ? i.name.slice(b.length + 3).split(' - ').map((x) => x.trim()) : [] });
   }
   return [...out.values()].map((p) => {
-    // the choices, and what each one is called: a column of sizes is "Size", anything else "Colour" (or "Option")
+    // the choices, and what each one is called: a column of weights is "Weight", of ml / litres / packs "Quantity" (each in
+    // order of how much), of sizes "Size", anything else "Colour" (or "Option")
     const n = Math.max(0, ...p.variants.map((v) => v.opts.length));
     const dims = Array.from({ length: n }, (_, k) => {
       const vals = [...new Set(p.variants.map((v) => v.opts[k]).filter(Boolean))];
+      for (const a of AMOUNTS) {
+        if (vals.filter((v) => amountOf(v, a) !== null).length < Math.ceil(vals.length / 2)) continue;
+        const at = (v) => { const x = amountOf(v, a); return x === null ? Infinity : x; };
+        vals.sort((x, y) => at(x) - at(y) || x.localeCompare(y));
+        return { name: a[0], values: vals };
+      }
       const sizes = vals.filter((v) => SIZE.test(v)).length;
       const isSize = sizes >= Math.ceil(vals.length / 2);
       if (isSize) vals.sort((x, y) => sizeRank(x) - sizeRank(y) || x.localeCompare(y));      // S, M, L, XL; 28, 30, 32

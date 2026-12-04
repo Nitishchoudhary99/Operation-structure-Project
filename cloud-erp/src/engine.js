@@ -349,11 +349,12 @@ export async function createDoc(ctx, body) {
     }
   }
 
-  // totals with rounding to the rupee for invoices, bills and notes
+  // totals with rounding to the rupee for invoices, bills and notes, and for quotations and sales orders, so the customer
+  // sees the same total on them as on the invoice they become (₹649, not ₹649.01 for an MRP of ₹649)
   const taxable = L.reduce((s, l) => s + l.calc.taxable, 0);
   const cgst = L.reduce((s, l) => s + l.calc.cgst, 0), sgst = L.reduce((s, l) => s + l.calc.sgst, 0), igst = L.reduce((s, l) => s + l.calc.igst, 0);
   const exact = taxable + cgst + sgst + igst;
-  const roundOff = T.money && body.round_off !== false && !(exp && exp.currency) ? Math.round(exact / 100) * 100 - exact : 0;   // a foreign-currency bill keeps its exact value
+  const roundOff = (T.money || type === 'SO' || type === 'QUOTE') && body.round_off !== false && !(exp && exp.currency) ? Math.round(exact / 100) * 100 - exact : 0;   // a foreign-currency bill keeps its exact value
   const total = exact + roundOff;
   const tax = cgst + sgst + igst;
 
