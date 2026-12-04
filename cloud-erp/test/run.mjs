@@ -3263,6 +3263,11 @@ if (process.env.ERP_AI_MOCK) {
   const so = await K('GET', `/api/docs/${acc.doc_id}`);
   check('one tap makes it a Sales Order for the customer (added by phone), at the order\'s prices', so.type === 'SO' && so.party.name === 'Meena' && so.total === 1847 && /Online order W-/.test(so.notes) && /Laitumkhrah/.test(so.notes), JSON.stringify([acc, so.type, so.total, so.notes]));
   check('accepting twice makes one Sales Order', (await KE('POST', `/api/shop/orders/${o.data.id}/accept`, {})).status === 400 && (await K('GET', '/api/docs?type=SO')).rows.length === 1);
+  { const itm = (await K('POST', '/api/items', { name: 'Kurti MRP 649', unit: 'Pcs', sale_price: '649', price_incl: true, gst_rate: '5', opening_qty: '5' })).id;
+    const party = (await K('POST', '/api/parties', { name: 'Round Off Buyer', kind: 'customer', phone: '9876500999', state: 'Meghalaya' })).id;
+    const tot = async (type) => { const d = await K('POST', '/api/docs', { type, party_id: party, lines: [{ item_id: itm, qty: 1 }] }); return [d.total, d.round_off]; };
+    const [so, qt, inv] = [await tot('SO'), await tot('QUOTE'), await tot('INV')];
+    check('an MRP of ₹649 is ₹649 on the quotation and sales order too, as on the invoice (not ₹649.01)', so[0] === 649 && qt[0] === 649 && inv[0] === 649 && so[1] === -0.01, JSON.stringify([so, qt, inv])); }
   const o2 = await G('POST', `/api/public/shop/${tok}/order`, { name: 'Meena', phone: '9812345678', lines: [{ item_id: dup.id, qty: 3 }] });
   const acc2 = await K('POST', `/api/shop/orders/${o2.data.id}/accept`, {});
   check('the same customer ordering again is found by phone, not added twice', (await K('GET', '/api/parties')).rows.filter((p) => p.phone && p.phone.includes('9812345678')).length === 1 && acc2.party === 'Meena', JSON.stringify(acc2));

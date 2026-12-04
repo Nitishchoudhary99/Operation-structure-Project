@@ -2094,7 +2094,7 @@ route(/^new\/([A-Z]+)$/, async (el, m, q) => {
       const t = inc ? r2(base * 100 / (100 + gr)) : r2(base), x = inc ? r2(r2(base) - t) : r2(t * gr / 100);
       taxable += t; tax += x; $('[data-amt]', tr).textContent = M(t + x);
     });
-    const exact = r2(taxable + tax), total = !basis.cur && (money || isNote || ['SRET', 'PRET'].includes(type)) ? Math.round(exact) : exact;
+    const exact = r2(taxable + tax), total = !basis.cur && (money || isNote || ['SRET', 'PRET', 'SO', 'QUOTE'].includes(type)) ? Math.round(exact) : exact;
     $('#totals').innerHTML = `<div><span>Taxable value</span><span>${M(taxable)}</span></div>
       ${inter ? `<div><span>IGST${lut ? ' (LUT: none)' : ''}</span><span>${M(tax)}</span></div>` : `<div><span>CGST</span><span>${inr(tax / 2)}</span></div><div><span>SGST</span><span>${inr(tax / 2)}</span></div>`}
       ${total !== exact ? `<div><span>Round off</span><span>${inr(total - exact)}</span></div>` : ''}
