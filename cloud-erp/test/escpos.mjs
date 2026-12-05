@@ -10,6 +10,16 @@ const s = txt(slip);
 check('receipt starts by resetting the printer (ESC @)', slip[0] === 0x1b && slip[1] === 0x40);
 check('an amount row puts the figure at the right edge of 32 letters', s.includes('TOTAL' + ' '.repeat(32 - 5 - 'Rs 1,758.00'.length) + 'Rs 1,758.00'), s);
 check('the rupee sign becomes "Rs " (printers have no ₹)', s.includes('2 x Rs 500.00') && !/₹/.test(s));
+// a line that is one letter too long for 32: the gap shrinks, nothing is cut ("5%" must not print as "5")
+const tight = txt(slipBytes([{ pair: ['  4 x ₹2,150.00  5%', '₹9,030.00'] }], 32));
+check('a tight amount row keeps "5%" whole on one line of 32', tight.includes('  4 x Rs 2,150.00 5% Rs 9,030.00\n'), JSON.stringify(tight));
+// far too long: the label on its own line, the figure under it at the right edge, every letter kept
+const wide = txt(slipBytes([{ pair: ['  10 x ₹12,345.00  18%', '₹1,45,671.00'] }], 32)).split('\n');
+check('a long amount row goes on two lines, nothing cut', wide.some((x) => x.endsWith('  10 x Rs 12,345.00 18%')) && wide.includes(' '.repeat(32 - 'Rs 1,45,671.00'.length) + 'Rs 1,45,671.00'), JSON.stringify(wide));
+// the printed letters only: ESC/GS commands here are 3 bytes (ESC a n, ESC E n, GS ! n); ESC @ is 2
+const printed = (b) => { let o = ''; for (let i = 0; i < b.length; i++) { if (b[i] === 0x1b || b[i] === 0x1d) { i += b[i + 1] === 0x40 ? 1 : 2; continue; } o += String.fromCharCode(b[i]); } return o; };
+const lines = printed(slipBytes([{ pair: ['  10 x ₹12,345.00  18%', '₹1,45,671.00'] }, { pair: ['  4 x ₹2,150.00  5%', '₹9,030.00'] }, { pair: ['TOTAL', '₹1,758.00'] }], 32)).split('\n');
+check('no line of a slip is wider than the paper', lines.every((x) => x.length <= 32), JSON.stringify(lines));
 check('the slip ends with a cut (GS V B 0)', slip[slip.length - 4] === 0x1d && slip[slip.length - 3] === 0x56);
 
 // a 12 x 2 picture whose first dot is black
