@@ -101,7 +101,17 @@ class Slip {
   bold(on) { return this.raw(ESC, 0x45, on ? 1 : 0); }
   big(on) { return this.raw(GS, 0x21, on ? 0x11 : 0); }
   rule() { return this.line('-'.repeat(this.w)); }
-  pair(l, r) { l = plain(l); r = plain(r); const room = this.w - r.length - 1; return this.line((l.length > room ? l.slice(0, room) : l).padEnd(room) + ' ' + r); }
+  /* an amount row: label left, figure right. Too long for one line → the inner gaps shrink to one space; still too long →
+     the label goes on its own line(s) and the figure under it at the right edge. Nothing is cut off ("5%" stays "5%"). */
+  pair(l, r) {
+    l = plain(l); r = plain(r);
+    const fits = (s) => s.length + 1 + r.length <= this.w;
+    if (!fits(l)) l = l.replace(/(\S) {2,}/g, '$1 ');
+    if (fits(l)) return this.line(l.padEnd(this.w - r.length - 1) + ' ' + r);
+    const ind = /^ */.exec(l)[0].length;
+    wrap(l.slice(ind), this.w - ind).forEach((t) => this.line(' '.repeat(ind) + t));
+    return this.line(r.length >= this.w ? r : r.padStart(this.w));
+  }
   end() { return new Uint8Array([...this.b, 0x0a, 0x0a, 0x0a, GS, 0x56, 0x42, 0x00]); }
 }
 const hhmm = (iso) => new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' });
@@ -142,7 +152,13 @@ function rasterBytes(L, w) {
   const rows = [];
   for (const l of L) {
     if (l.rule) { rows.push({ rule: 1, h: 14 }); continue; }
-    if (l.pair) { rows.push({ ...l, h: 30 }); continue; }
+    if (l.pair) {
+      g.font = font(l);
+      // a label and a figure that would run into each other: the label on its own row, the figure under it
+      if (g.measureText(l.pair[0]).width + 12 + g.measureText(l.pair[1]).width > W - 8) rows.push({ ...l, t: l.pair[0], pair: undefined, h: 30 }, { ...l, pair: ['', l.pair[1]], h: 30 });
+      else rows.push({ ...l, h: 30 });
+      continue;
+    }
     g.font = font(l);
     let line = '';
     for (const word of String(l.t).split(' ')) {
