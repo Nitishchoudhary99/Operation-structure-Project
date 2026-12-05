@@ -28,7 +28,7 @@ export async function diagnose(c, { costs, sales, stock }) {
       const days = (r) => Math.max(0, Math.floor(r.have * 30 / r.sold));
       out.push({ k: 'runout', level: rows.some((r) => r.have <= 0) ? 'high' : 'mid', amount: 0,
         title: `${rows.length} fast-selling item${rows.length === 1 ? '' : 's'} will run out within a week`,
-        detail: rows.slice(0, 4).map((r) => `${r.name}: ${r.have <= 0 ? 'out now' : `~${days(r)} day${days(r) === 1 ? '' : 's'} left`}`).join(' · '),
+        detail: rows.slice(0, 4).map((r) => `${r.name}: ${r.have <= 0 ? 'out now' : days(r) < 1 ? 'less than a day left' : `~${days(r)} day${days(r) === 1 ? '' : 's'} left`}`).join(' · '),
         action: 'Make a purchase order', href: 'new/PO', items: rows.map((r) => ({ id: r.id, name: r.name, have: r.have, sold30: r.sold })) });
     }
   }

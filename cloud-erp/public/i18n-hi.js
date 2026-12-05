@@ -952,6 +952,9 @@ export const HI_RX = [
   [/^(₹[\d,]+) stuck with (\d+) customers? for over 60 days$/, '$2 ग्राहकों के पास $1, 60 दिन से ज़्यादा समय से अटका है'],
   [/^(\d+) unpaid bills?\. The longer it waits, the harder it comes back\.$/, '$1 बिल बाक़ी। जितनी देर होगी, पैसा वापस आना उतना मुश्किल।'],
   [/^(\d+) fast-selling items? will run out within a week$/, 'जल्दी बिकने वाले $1 सामान एक हफ़्ते में ख़त्म हो जाएँगे'],
+  // "Sugar 50kg: out now · Tea 1kg: ~1 day left": the item names stay, the rest in Hindi
+  [/^[^·]+?: (?:out now|less than a day left|~\d+ days? left)(?: · [^·]+?: (?:out now|less than a day left|~\d+ days? left))*$/,
+    (s) => s.replace(/: (out now|less than a day left|~(\d+) days? left)/g, (m, w, n) => (w === 'out now' ? ': अभी ख़त्म' : n ? `: ~${n} दिन का बचा` : ': एक दिन से भी कम का बचा'))],
   [/^(₹[\d,]+) of stock has not sold in 90 days$/, '$1 का माल 90 दिन से नहीं बिका'],
   [/^(\d+) items? sitting on the shelf\. A small discount or a return to the supplier frees this money\.$/, '$1 सामान शेल्फ़ पर पड़े हैं। थोड़ी छूट देकर या सप्लायर को लौटाकर यह पैसा निकल सकता है।'],
   [/^(₹[\d,]+) lost selling below cost this month$/, 'इस महीने लागत से कम में बेचकर $1 का नुक़सान'],
