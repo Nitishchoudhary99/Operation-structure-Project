@@ -3154,9 +3154,8 @@ route(/^import\/(items|parties)$/, async (el, m) => {
       Vyapar, myBillBook, Tally, Khatabook or your own sheet works if it has a <b>${items ? 'Item name' : 'Name'}</b> column.</li>
       <li>Pick the file below. Nothing is saved until you tap <b>Import</b>.</li></ol>
       <label class="f wide">Excel or CSV file<input type="file" id="file" accept=".csv,.txt,.tsv,.xlsx,text/csv"></label>
-      <p class="small"><b>Columns can be in any order.</b> Keep the headings in one row at the top: each column is found by its heading, not its place.
-        Only <b>${esc(defs[0][1])}</b> is needed; every other column is optional.<br>
-        <span lang="hi">कॉलम किसी भी क्रम में रखें। सबसे ऊपर एक लाइन में हेडिंग हो, हर कॉलम उसकी हेडिंग से पहचाना जाता है। सिर्फ़ <b>${esc(defs[0][1])}</b> ज़रूरी है, बाकी कॉलम न हों तो भी चलेगा।</span></p>
+      <p class="small">${LANG === 'hi' ? `कॉलम किसी भी क्रम में रखें। सबसे ऊपर एक लाइन में हेडिंग हो, हर कॉलम उसकी हेडिंग से पहचाना जाता है। सिर्फ़ <b>${esc(defs[0][1])}</b> ज़रूरी है, बाकी कॉलम न हों तो भी चलेगा।` : `<b>Columns can be in any order.</b> Keep the headings in one row at the top: each column is found by its heading, not its place.
+        Only <b>${esc(defs[0][1])}</b> is needed; every other column is optional.`}</p>
       <p class="muted small">Headings we read: <b>${esc(defs[0][1])}</b> (needed) · ${defs.slice(1).map(([, t]) => esc(t)).join(' · ')}.${items ? ' Prices in rupees; GST like 5 or 18.' : ' Opening balance: what they owe you (or write Cr / a minus sign when you owe them).'}</p></div>
     <div id="prev"></div>`;
   $('#tpl').onclick = () => download(items ? 'smarttrader-items-template.csv' : 'smarttrader-contacts-template.csv',
@@ -5682,8 +5681,7 @@ route(/^settings\/security$/, async (el) => {
   const d = await GET('/api/security'), owner = ME.user.role_key === 'owner', when = (t) => new Date(t).toLocaleString('en-IN', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
   el.innerHTML = head('Settings') + setTabs('settings/security') + `
     <div class="panel"><h2>Two-step sign-in ${d.two_step ? badge('ok') : ''}</h2>
-      <p class="muted">After the password, SmartTrader asks for a 6-digit code from an app on your phone. Someone who learns your password still cannot get in.
-        <span lang="hi">पासवर्ड के बाद फ़ोन के ऐप का कोड भी लगेगा, तो पासवर्ड चोरी होने पर भी कोई अंदर नहीं आ सकता।</span></p>
+      <p class="muted">After the password, SmartTrader asks for a 6-digit code from an app on your phone. Someone who learns your password still cannot get in.</p>
       <div id="tsbox">${d.two_step ? `<div class="row"><button class="btn" id="tsnew">New backup codes</button><button class="btn" id="tsoff" ${d.require_2fa ? 'disabled title="Your business needs it on"' : ''}>Turn off</button></div>`
         : '<button class="btn primary" id="tson">Turn on two-step sign-in</button>'}</div></div>
     ${owner ? `<div class="panel"><h2>For everyone in the business</h2>

@@ -1618,6 +1618,8 @@ else {
   const api = await fetch(BASE + '/api/health');
   check('JSON may not be embedded by another site; pages keep their opener safe', api.headers.get('cross-origin-resource-policy') === 'same-origin'
     && (await fetch(BASE + '/')).headers.get('cross-origin-opener-policy') === 'same-origin-allow-popups' && /script-src-attr 'none'/.test(CSP_APP));
+  // English screens carry English only; the Hindi comes from the Hindi file when Hindi is chosen (a fixed Hindi line showed twice in Hindi)
+  check('no fixed Hindi line inside an English screen', !(await (await fetch(`${BASE}/app.js`)).text()).includes('<span lang="hi">'));
   check('Hindi and English pages point to each other (hreflang)', /<html lang="hi">/.test(hiPage) && /hreflang="en-IN" href="https:\/\/erp.docbrisk.com\/gst-billing-software\/"/.test(hiPage)
     && /hreflang="hi-IN" href="https:\/\/erp.docbrisk.com\/hi\/gst-billing-software\/"/.test(enPage));
 }
