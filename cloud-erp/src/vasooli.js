@@ -108,9 +108,9 @@ export async function summary(c) {
     c.db.prepare(`SELECT COALESCE(SUM(k.amount), 0) AS amt, COUNT(DISTINCT k.party_id) AS n FROM vaada_kisht k JOIN vaade v ON v.id = k.vaada_id
       WHERE k.org_id = ? AND k.outcome IS NULL AND v.status = 'open' AND k.due BETWEEN ? AND ?`).bind(org, t, addDays(t, 6)),
     c.db.prepare(`SELECT COALESCE(SUM(total - paid), 0) AS due, COALESCE(SUM(CASE WHEN COALESCE(due_date, date) < ?2 THEN total - paid ELSE 0 END), 0) AS overdue,
-        COALESCE(SUM(CASE WHEN COALESCE(due_date, date) < ?3 THEN total - paid ELSE 0 END), 0) AS late45,
-        COUNT(DISTINCT CASE WHEN COALESCE(due_date, date) < ?3 THEN party_id END) AS late45_n
-      FROM docs WHERE org_id = ?1 AND type = 'INV' AND status IN ('unpaid','partial')`).bind(org, t, addDays(t, -45)),
+        COALESCE(SUM(CASE WHEN COALESCE(due_date, date) <= ?3 THEN total - paid ELSE 0 END), 0) AS late45,
+        COUNT(DISTINCT CASE WHEN COALESCE(due_date, date) <= ?3 THEN party_id END) AS late45_n
+      FROM docs WHERE org_id = ?1 AND type = 'INV' AND status IN ('unpaid','partial')`).bind(org, t, addDays(t, -45)), // 45+ = 45 days late or more, like the list's "45 days late"
     // average days from bill date to the receipt that cleared it: bills cleared in the last 90 days, and the 90 before
     ...[[addDays(t, -89), t], [addDays(t, -179), addDays(t, -90)]].map(([a, b]) => c.db.prepare(`SELECT AVG(days) AS avg, COUNT(*) AS n FROM (
         SELECT julianday(MAX(y.date)) - julianday(d.date) AS days FROM docs d JOIN payment_allocs pa ON pa.doc_id = d.id JOIN payments y ON y.id = pa.payment_id

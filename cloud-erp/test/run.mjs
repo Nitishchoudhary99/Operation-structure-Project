@@ -1684,6 +1684,12 @@ else {
   const qa = q.queue.find((r) => r.party_id === cu.id);
   check('both customers are due a reminder today', qa && qa.status === 'due' && qa.step === 30 && q.queue.find((r) => r.party_id === vip.id).status === 'due', JSON.stringify(q.queue));
   check('the owner sees the week', q.summary && q.summary.outstanding === 15000 && q.summary.late45 === 5000 && q.summary.late45_n === 1 && q.msme === true, JSON.stringify(q.summary));
+  // a bill exactly 45 days late is "45+ days late" in the tile too (the list already calls it 45 days late, final reminder)
+  const p45 = await V('POST', '/api/parties', { name: 'Exactly Late', kind: 'customer', phone: '9876500003', state: 'Rajasthan' });
+  const b45 = await V('POST', '/api/docs', { type: 'INV', party_id: p45.id, date: day(-45), lines: [{ item_id: it.id, qty: 2, rate: 1000 }] });
+  const s45 = (await V('GET', '/api/vasooli')).summary;
+  check('a bill exactly 45 days late counts in "45+ days late"', s45.late45 === 7000 && s45.late45_n === 2, JSON.stringify(s45));
+  await V('POST', `/api/docs/${b45.id}/cancel`);
   await V('POST', `/api/vasooli/${cu.id}/sent`, { step: 30, via: 'whatsapp', lang: 'en' });
   q = await V('GET', '/api/vasooli');
   const qb = q.queue.find((r) => r.party_id === cu.id);
