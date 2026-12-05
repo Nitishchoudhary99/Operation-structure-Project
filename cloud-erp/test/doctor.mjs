@@ -39,5 +39,10 @@ check('a role that cannot see costs gets no cost-based findings', !cashier.some(
 check('only owners and admins see who gave discounts', !cashier.some((x) => x.k === 'discount'));
 const store = await run('store', { costs: false, sales: false, stock: true });
 check('a stock-only role does not see money owed', !store.some((x) => x.k === 'udhaar') && store.some((x) => x.k === 'runout'));
+// a fast seller with a few hours of stock left reads "less than a day left", not "~0 days left"
+sq.prepare(`INSERT INTO items VALUES (4, 1, 'Tea 1kg', 'Pcs', 1, 30000, 0, ?)`).run(old);
+for (let i = 0; i < 20; i++) bill(addDays(t, -i - 1), 1, 0, 0, 1, [[4, 3, 40000, 0, 0]]);
+const tea = (await run('owner', { costs: true, sales: true, stock: true })).find((x) => x.k === 'runout') || {};
+check('under a day of stock: "less than a day left"', /Tea 1kg: less than a day left/.test(tea.detail || '') && !/~0 day/.test(tea.detail || ''), tea.detail);
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
